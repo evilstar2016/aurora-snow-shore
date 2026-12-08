@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>极光雪岸</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%230b1630'/><path d='M3 20q7-14 13-6t13-8' stroke='%235dffb0' stroke-width='3' fill='none'/></svg>" />
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="droplets"></div>
+  <div id="hud">
+    <div id="navbox">
+      <canvas id="minimap" width="200" height="233"></canvas>
+      <button id="compass" title="切换导航目标（N）"></button>
+    </div>
+    <div id="status">
+      <div class="row"><span>生命</span><div id="lives" class="cells"></div></div>
+      <div class="row"><span>饥饿</span><div id="hunger" class="cells"></div></div>
+      <div id="info"></div>
+    </div>
+    <div id="topbar">
+      <button data-key="KeyV">视角 V</button>
+      <button data-key="KeyG">飞行 G</button>
+      <button id="travel">快速前往</button>
+      <button id="help">按键 H</button>
+      <button id="mute">声音 M</button>
+      <input id="volume" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="音量" />
+    </div>
+    <div id="navArrow"><i></i><span></span></div>
+    <div id="tvbar">
+      <span>电视</span>
+      <button data-key="KeyP">播放/暂停 P</button>
+      <button data-key="KeyK">换集 K</button>
+      <button data-key="BracketLeft">音量−</button>
+      <button data-key="BracketRight">音量+</button>
+    </div>
+    <div id="toast"></div>
+    <div id="prompt"></div>
+  </div>
+  <div id="freeze"><h2>饿得走不动了</h2><p id="countdown"></p></div>
+  <div id="panel"></div>
+  <div id="start">
+    <h1>极光雪岸</h1>
+    <p>雪夜、木屋、深海，和一头很大的鲸鱼。</p>
+    <p class="keys">WASD / 方向键移动 · 拖动鼠标转头 · T 互动 · X 退出 · V 视角 · G 飞行 · H 全部按键</p>
+    <button id="enter">点击进入</button>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
