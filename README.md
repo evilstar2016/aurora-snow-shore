@@ -3,6 +3,8 @@
 一个可以在浏览器里闲逛的 3D 世界：雪夜极光、暖灯木屋、海底玻璃套间、潜艇，还有一头能游进去的鲸鱼。
 Three.js + JavaScript + Web Audio，造型、纹样、电视短片和声音全部由代码生成。
 
+**在线试玩：** https://evilstar2016.github.io/aurora-snow-shore/
+
 需要桌面浏览器、键盘、鼠标和 WebGL2。暂不支持触屏操作。
 
 ## 运行
