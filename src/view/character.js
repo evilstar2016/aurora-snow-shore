@@ -1,453 +1,459 @@
-// 原创冬装动漫角色（按成年比例设计）。所有造型为程序化几何。
+// 主角：Tripo 高模减面、重新烘焙后的绑骨模型（public/models/hero.glb）。
+// 骨骼的初始朝向都与世界轴对齐，所以姿势可以直接写成“肢体朝哪个方向”。
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { SEATS } from '../core/layout.js';
 import { STRIDE } from '../core/game.js';
-import { geo, mat, mesh, box, group, canvasTexture } from './kit.js';
+import { TINTS } from '../core/data.js';
+import { geo, mat, mesh, group } from './kit.js';
 import { makeServing } from './food.js';
-import { rng, damp } from '../core/math.js';
+import { GAITS } from './gaits.js';
+import { clamp, damp, wrapAngle } from '../core/math.js';
 
-const SKIN = 0xffdcc8;
+export const HERO_SCALE = 1.66;
+const S = HERO_SCALE, RAD = Math.PI / 180, SIDES = ['L', 'R'];
 
-const COLORS = {
-  top: { sweater: 0x8f83b8, shirt: 0x8fb4dc, turtle: 0x8a2c46 },
-  coat: { red: 0xb83344, white: 0xf1f3f8, green: 0x2f6b52 },
-  legs: { black: 0x26222a, white: 0xe9e9ee, jeans: 0x40608c },
-  shoes: { boots: 0x7a4b2c, white: 0xf4f4f4, red: 0xb02a38 },
-  dress: { plaid: 0x9a3a48, long: 0xf4f6fb, navy: 0x2a3a66 },
-};
-
-function plaid() {
-  const t = canvasTexture(64, 64, (x) => {
-    x.fillStyle = '#9a3a48'; x.fillRect(0, 0, 64, 64);
-    x.fillStyle = 'rgba(30,20,50,0.45)'; x.fillRect(8, 0, 14, 64); x.fillRect(0, 8, 64, 14);
-    x.fillStyle = 'rgba(255,230,200,0.55)'; x.fillRect(40, 0, 3, 64); x.fillRect(0, 40, 64, 3);
-  });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(6, 2);
-  return new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.9 });
+export async function loadHero(onProgress) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  return loader.loadAsync('models/hero.glb', (e) => onProgress?.(e.total ? e.loaded / e.total : 0));
 }
 
-/** 脸部贴图 = 底妆 + 玩家绘制层。球面正面位于 u=0.25。 */
-function createFace() {
-  const W = 1024, H = 512;
-  const make = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
-  const base = make(), paint = make(), out = make();
-  paint.getContext('2d', { willReadFrequently: true });
-  const x = base.getContext('2d');
-  x.fillStyle = '#ffdcc8'; x.fillRect(0, 0, W, H);
-  for (const s of [-1, 1]) {
-    const ex = 256 + s * 52, ey = 268;
-    const blush = x.createRadialGradient(ex + s * 14, ey + 52, 2, ex + s * 14, ey + 52, 34);
-    blush.addColorStop(0, 'rgba(255,110,120,0.42)'); blush.addColorStop(1, 'rgba(255,110,120,0)');
-    x.fillStyle = blush; x.fillRect(ex - 40, ey + 10, 80, 90);
-    x.fillStyle = '#fff'; x.beginPath(); x.ellipse(ex, ey, 25, 27, 0, 0, 7); x.fill();
-    const iris = x.createLinearGradient(0, ey - 22, 0, ey + 24);
-    iris.addColorStop(0, '#2a1840'); iris.addColorStop(1, '#8a5fd0');
-    x.fillStyle = iris; x.beginPath(); x.ellipse(ex, ey + 2, 17, 23, 0, 0, 7); x.fill();
-    x.fillStyle = '#160c24'; x.beginPath(); x.ellipse(ex, ey + 2, 7, 11, 0, 0, 7); x.fill();
-    x.fillStyle = '#fff'; x.beginPath(); x.arc(ex - 6, ey - 8, 6, 0, 7); x.arc(ex + 7, ey + 12, 3, 0, 7); x.fill();
-    x.strokeStyle = '#2c1820'; x.lineWidth = 6; x.lineCap = 'round';
-    x.beginPath(); x.moveTo(ex - 28, ey - 16); x.quadraticCurveTo(ex, ey - 36, ex + 28, ey - 16); x.stroke();
-    x.lineWidth = 4; x.strokeStyle = '#6a3c3c';
-    x.beginPath(); x.moveTo(ex - 22, ey - 48); x.quadraticCurveTo(ex, ey - 57, ex + 22, ey - 48); x.stroke();
-  }
-  x.strokeStyle = '#d9967e'; x.lineWidth = 3;
-  x.beginPath(); x.moveTo(256, 302); x.lineTo(252, 314); x.stroke();
-  x.strokeStyle = '#b8485a'; x.lineWidth = 6;
-  x.beginPath(); x.moveTo(236, 342); x.quadraticCurveTo(256, 356, 276, 342); x.stroke();
+const sample = (table, phase) => {
+  const n = table.length, f = (((phase % 1) + 1) % 1) * n, i = Math.floor(f), k = f - i;
+  return table[i % n] * (1 - k) + table[(i + 1) % n] * k;
+};
 
+/** 脸部贴图 = 模型原贴图 + 玩家化妆层。 */
+function createFace(material) {
+  const source = material.map.image, W = source.width, H = source.height;
+  const canvas = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const paint = canvas(), out = canvas();
+  const p = paint.getContext('2d', { willReadFrequently: true }), o = out.getContext('2d');
   const texture = new THREE.CanvasTexture(out);
+  texture.flipY = false;
   texture.colorSpace = THREE.SRGBColorSpace;
-  const compose = () => {
-    const o = out.getContext('2d');
-    o.drawImage(base, 0, 0);
-    o.drawImage(paint, 0, 0);
-    texture.needsUpdate = true;
-  };
+  texture.anisotropy = 8;
+  material.map = texture;
+  const compose = () => { o.drawImage(source, 0, 0); o.globalAlpha = 0.8; o.drawImage(paint, 0, 0); o.globalAlpha = 1; texture.needsUpdate = true; };
   compose();
   const history = [];
   let last = null;
   return {
-    texture,
-    history,
+    texture, history,
     begin() {
-      history.push(paint.getContext('2d').getImageData(0, 0, W, H));
+      history.push(p.getImageData(0, 0, W, H));
       if (history.length > 20) history.shift();
       last = null;
     },
     stroke(uv, color, size, erase) {
-      const p = paint.getContext('2d');
-      const px = uv.x * W, py = (1 - uv.y) * H;
+      const x = uv.x * W, y = uv.y * H, r = size * 1.3;
       p.save();
       p.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
       p.globalAlpha = erase ? 1 : 0.6;
-      p.strokeStyle = color; p.fillStyle = color; p.lineWidth = size * 2; p.lineCap = 'round';
-      if (last && Math.hypot(last[0] - px, last[1] - py) < 80) { p.beginPath(); p.moveTo(...last); p.lineTo(px, py); p.stroke(); }
-      else { p.beginPath(); p.arc(px, py, size, 0, 7); p.fill(); }
+      p.strokeStyle = p.fillStyle = color; p.lineWidth = r * 2; p.lineCap = 'round';
+      if (last && Math.hypot(last[0] - x, last[1] - y) < 120) { p.beginPath(); p.moveTo(...last); p.lineTo(x, y); p.stroke(); }
+      else { p.beginPath(); p.arc(x, y, r, 0, 7); p.fill(); }
       p.restore();
-      last = [px, py];
+      last = [x, y];
       compose();
     },
-    undo() { const d = history.pop(); if (d) { paint.getContext('2d').putImageData(d, 0, 0); compose(); } },
-    clear() { this.begin(); paint.getContext('2d').clearRect(0, 0, W, H); compose(); },
-    painted() { const d = paint.getContext('2d').getImageData(0, 0, W, H).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; },
+    undo() { const d = history.pop(); if (d) { p.putImageData(d, 0, 0); compose(); } },
+    clear() { this.begin(); p.clearRect(0, 0, W, H); compose(); },
+    painted() { const d = p.getImageData(0, 0, W, H).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; },
   };
 }
 
-function headGeometry() {
-  const g = new THREE.SphereGeometry(0.15, 40, 32);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y < 0) {
-      const k = (-y / 0.15) ** 2;
-      x *= 1 - 0.3 * k;            // 下颌自然收窄
-      z *= 1 - (z < 0 ? 0.35 : 0.08) * k;
-      y *= 0.96;
-    }
-    p.setXYZ(i, x, y * 1.04, z * 0.96);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** 渐变发束：沿曲线的细带，发根深、发梢浅。 */
-function strand(points, width, from = 0x2f1a2e, to = 0xd99aa8) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const N = 14, pos = [], col = [], idx = [];
-  const a = new THREE.Color(from), b = new THREE.Color(to), c = new THREE.Color();
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, p = curve.getPoint(t), tan = curve.getTangent(t);
-    const side = new THREE.Vector3(p.x, 0, p.z).normalize().cross(tan).normalize().multiplyScalar(width * (1 - 0.75 * t * t) / 2);
-    c.copy(a).lerp(b, Math.max(0, t - 0.25) / 0.75);
-    pos.push(p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z);
-    col.push(c.r, c.g, c.b, c.r, c.g, c.b);
-    if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-function hair(head) {
-  const hm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 });
-  const cap = mat(0x2f1a2e, { roughness: 0.55, side: THREE.DoubleSide });
-  // 发顶与后脑（正面留出脸）
-  const back = mesh(head, new THREE.SphereGeometry(0.163, 28, 20, Math.PI * 0.8, Math.PI * 1.4, 0, Math.PI * 0.72), cap, 0, 0.008, -0.008);
-  back.rotation.y = 0;
-  mesh(head, new THREE.SphereGeometry(0.164, 28, 10, 0, Math.PI * 2, 0, Math.PI * 0.27), cap, 0, 0.01, -0.004);
-  // 刘海
-  for (let i = -4; i <= 4; i++) {
-    const a = i * 0.2;
-    mesh(head, strand([[Math.sin(a * 0.4) * 0.05, 0.168, 0.05], [Math.sin(a) * 0.14, 0.12, Math.cos(a) * 0.145], [Math.sin(a * 1.15) * 0.152, 0.052 - Math.abs(i) * 0.009, Math.cos(a * 1.15) * 0.148]], 0.05, 0x2f1a2e, 0x6a3b52), hm);
-  }
-  // 披肩长发：分组便于摆动
-  const r = rng(2);
-  const locks = [];
-  for (let k = 0; k < 9; k++) {
-    const a = Math.PI * 0.55 + (k / 8) * Math.PI * 0.9;
-    const lock = group(head, 0, 0.02, 0);
-    for (let j = 0; j < 5; j++) {
-      const b = a + (j - 2) * 0.07, s = Math.sin(b), c = Math.cos(b);
-      const len = 0.52 + r() * 0.1;
-      mesh(lock, strand([[s * 0.1, 0.12, c * 0.11], [s * 0.172, 0, c * 0.17], [s * 0.19, -0.18, c * 0.19 - 0.02], [s * (0.17 + r() * 0.05), -0.33, c * 0.2 - 0.04], [s * 0.15, -len, c * 0.19 - 0.03]], 0.05), hm);
-    }
-    locks.push(lock);
-  }
-  // 脸侧发
-  for (const s of [-1, 1]) {
-    const lock = group(head, 0, 0.02, 0);
-    mesh(lock, strand([[s * 0.1, 0.12, 0.09], [s * 0.15, 0, 0.09], [s * 0.15, -0.14, 0.09], [s * 0.13, -0.3, 0.1]], 0.04), hm);
-    locks.push(lock);
-  }
-  return locks;
-}
-
-function hand(parent, side) {
-  const g = group(parent, 0, -0.27, 0);
-  const skin = mat(SKIN, { roughness: 0.65 });
-  box(g, 0.062, 0.07, 0.028, skin, 0, -0.035, 0);
-  const nailGeo = new THREE.BoxGeometry(0.012, 0.022, 0.005);
-  const colors = [], pale = new THREE.Color(0xffd3de), deep = new THREE.Color(0xe04c80);
-  const p = nailGeo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const c = pale.clone().lerp(deep, p.getY(i) < 0 ? 1 : 0); colors.push(c.r, c.g, c.b); }
-  nailGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const nail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, emissive: 0x5a2434 });
-  const finger = (x, y, len, tilt) => {
-    const f = group(g, x, y, 0);
-    f.rotation.z = tilt;
-    mesh(f, geo.capsule(0.0075, len), skin, 0, -len / 2 - 0.004, 0);
-    mesh(f, nailGeo, nail, 0, -len - 0.002, 0.0085);
+/** 角色专用着色：轮廓光（夜里也能看清）、按部位换色、眨眼。 */
+function heroShading(m, shared) {
+  const tint = { value: new THREE.Color() }, on = { value: 0 };
+  m.userData.tint = (hex) => { on.value = hex === null ? 0 : 1; if (hex !== null) tint.value.set(hex); };
+  const recolor = {
+    Coat: 'diffuseColor.rgb = mix(diffuseColor.rgb, uTint * clamp(lum / 0.042, 0.0, 2.6), uTintOn * (1.0 - smoothstep(0.84, 0.95, sat)));',
+    Kimono: 'diffuseColor.rgb = mix(diffuseColor.rgb, uTint * clamp(lum / 0.36, 0.0, 2.2), uTintOn * smoothstep(0.32, 0.55, sat));',
+    Hair: 'diffuseColor.rgb = mix(diffuseColor.rgb, uTint * clamp(lum / 0.24, 0.0, 2.2), uTintOn * smoothstep(0.7, 0.9, sat));',
+  }[m.name] ?? '';
+  const blink = m.name !== 'Face' ? '' : `
+    for (int i = 0; i < 2; i++) {
+      vec2 c = i == 0 ? vec2(0.322, 0.428) : vec2(0.661, 0.42);
+      vec2 q = (vMapUv - c) / vec2(0.088, 0.082);
+      float inside = 1.0 - smoothstep(0.85, 1.0, length(q));
+      float lid = mix(-1.15, 0.62 - q.x * q.x * 0.3, uBlink);
+      vec3 skin = texture2D(map, vec2(0.492, 0.40)).rgb * 0.95;
+      vec3 closed = mix(skin, vec3(0.03, 0.014, 0.012), smoothstep(0.17, 0.05, abs(q.y - lid)) * step(0.02, uBlink));
+      diffuseColor.rgb = mix(diffuseColor.rgb, closed, inside * smoothstep(0.12, 0.0, q.y - lid) * step(0.02, uBlink));
+    }`;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uTint: tint, uTintOn: on }, shared);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTint, uRim; uniform float uTintOn, uBlink, uFill;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+          float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), sat = (hi - lo) / max(hi, 1e-4); ${recolor} } ${blink}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float edge = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance += diffuseColor.rgb * uFill + uRim * edge * (0.25 + diffuseColor.rgb); }`);
   };
-  [-0.024, -0.008, 0.008, 0.024].forEach((x, i) => finger(x, -0.07, [0.036, 0.046, 0.048, 0.04][side > 0 ? i : 3 - i], 0));
-  finger(-side * 0.033, -0.022, 0.032, -side * 0.65);
-  return g;
+  m.customProgramCacheKey = () => `hero-${m.name}`;
+  m.side = THREE.DoubleSide;
+  m.shadowSide = THREE.DoubleSide;
+  for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 8;
 }
 
-export function createCharacter(scene) {
-  const root = group(scene);
-  const body = group(root);          // 整体俯仰
-  const hips = group(body, 0, 0.9, 0);
-  const own = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-  const mats = { top: own(0xffffff), sleeve: own(0xffffff), legs: own(0x222222), shoes: own(0x704020), coat: own(0xbb3344), skin: own(SKIN) };
+// 摆动链：stiff 越大越硬；hang 为受重力垂向地面的程度；air 为迎风后摆的程度。
+const CHAINS = [
+  ...['HairL', 'HairC', 'HairR'].map((n) => ({ n, len: 3, parent: 'Head', stiff: 70, hang: 0.75, air: 1 })),
+  ...['LockL', 'LockR'].map((n) => ({ n, len: 2, parent: 'Chest', stiff: 90, hang: 0.55, air: 0.35 })),
+  ...['FL', 'SL', 'BL', 'BR', 'SR', 'FR'].map((k) => ({ n: `Coat${k}`, len: 2, parent: 'Hips', stiff: 80, hang: 0.45, air: 0.55, zone: k[0], side: k[1] })),
+  ...SIDES.map((s) => ({ n: `Sleeve${s}`, len: 1, parent: `ForeArm${s}`, stiff: 75, hang: 0.62, air: 0.3 })),
+];
+const MAIN = ['Hips', 'Spine', 'Chest', 'Neck', 'Head', ...SIDES.flatMap((s) => [`UpperArm${s}`, `ForeArm${s}`, `Hand${s}`, `Thigh${s}`, `Shin${s}`, `Foot${s}`])];
+const PARENT = { Spine: 'Hips', Chest: 'Spine', Neck: 'Chest', Head: 'Neck' };
+for (const s of SIDES) Object.assign(PARENT, { [`UpperArm${s}`]: 'Chest', [`ForeArm${s}`]: `UpperArm${s}`, [`Hand${s}`]: `ForeArm${s}`, [`Thigh${s}`]: 'Hips', [`Shin${s}`]: `Thigh${s}`, [`Foot${s}`]: `Shin${s}` });
 
-  // 躯干（底层始终有内衬）
-  const chest = group(hips, 0, 0, 0);
-  const lathe = (pts) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), 20);
-  const torsoGeo = lathe([[0.001, -0.02], [0.13, 0], [0.108, 0.13], [0.13, 0.28], [0.135, 0.37], [0.09, 0.43], [0.046, 0.46]]);
-  const torso = mesh(chest, torsoGeo, mats.top);
-  torso.scale.z = 0.72;
-  const turtle = mesh(chest, geo.cyl(0.05, 0.055, 0.07, 14, true), mats.top, 0, 0.47, 0);
-  mesh(chest, geo.cyl(0.042, 0.046, 0.1, 12), mats.skin, 0, 0.49, 0);
-  const coat = group(chest);
-  const coatBody = mesh(coat, lathe([[0.175, -0.16], [0.135, 0.1], [0.152, 0.28], [0.158, 0.37], [0.11, 0.44], [0.07, 0.465]]), mats.coat);
-  coatBody.scale.z = 0.76;
-  mats.coat.side = THREE.DoubleSide;
-  for (let i = 0; i < 3; i++) mesh(coat, geo.sphere(0.012), mat(0xf0e0b0), 0.02, 0.05 + i * 0.1, 0.108 + i * 0.004);
-
-  // 围巾
-  const scarfMat = mat(0xf2d7a0, { roughness: 1 });
-  const scarf = group(chest, 0, 0.465, 0);
-  mesh(scarf, geo.torus(0.077, 0.032), scarfMat).rotation.x = Math.PI / 2;
-  const tails = [-1, 1].map((s) => {
-    const t = group(scarf, s * 0.045, -0.02, s < 0 ? 0.1 : 0.085);
-    box(t, 0.065, 0.26, 0.016, scarfMat, 0, -0.13, 0);
-    for (let i = 0; i < 4; i++) box(t, 0.009, 0.04, 0.012, scarfMat, -0.024 + i * 0.016, -0.28, 0);
-    return t;
+export function createCharacter(scene, gltf) {
+  const root = group(scene), body = group(root);
+  const model = gltf.scene;
+  model.scale.setScalar(S);
+  body.add(model);
+  const bones = {}, mats = {};
+  let headMesh = null;
+  const shared = { uRim: { value: new THREE.Color() }, uBlink: { value: 0 }, uFill: { value: 0.05 } };
+  model.traverse((o) => {
+    if (o.isBone) bones[o.name] = o;
+    if (!o.isSkinnedMesh) return;
+    o.frustumCulled = false;
+    o.castShadow = o.receiveShadow = true;
+    mats[o.material.name] = o;
+    heroShading(o.material, shared);
+    if (o.material.name === 'Face') headMesh = o;
   });
+  const skeleton = headMesh.skeleton;
+  const face = createFace(headMesh.material);
+  const rest = Object.fromEntries(Object.entries(bones).map(([n, b]) => [n, b.position.clone()]));
+  const HIP = 0.53 * S;
+  /** 以米为单位把道具挂到骨骼上。 */
+  const attach = (bone, x = 0, y = 0, z = 0) => { const g = group(bones[bone], x / S, y / S, z / S); g.scale.setScalar(1 / S); return g; };
 
-  // 头
-  const head = group(chest, 0, 0.64, 0);
-  const face = createFace();
-  const headMesh = mesh(head, headGeometry(), new THREE.MeshStandardMaterial({ map: face.texture, roughness: 0.65 }));
-  const locks = hair(head);
+  // 泡澡：羽织换成浴袍配色，头顶放一条叠好的毛巾
+  const towel = attach('Head', 0, 0.225, -0.01);
+  const cloth = mat(0xf6efe6, { roughness: 1 });
+  for (let i = 0; i < 3; i++) mesh(towel, geo.capsule(0.02, 0.15), cloth, 0, i * 0.03, 0).scale.set(1, 1, 4.2 - i * 0.3);
+  for (const m of towel.children) m.rotation.z = Math.PI / 2;
+  mesh(towel, geo.box(0.02, 0.1, 0.17), mat(0x7fb8c8, { roughness: 1 }), 0.05, 0.03, 0);
 
-  // 手臂
-  const arms = [-1, 1].map((s) => {
-    const shoulder = group(chest, s * 0.162, 0.37, 0);
-    mesh(shoulder, geo.sphere(0.048), mats.sleeve);
-    mesh(shoulder, geo.capsule(0.042, 0.19), mats.sleeve, 0, -0.13, 0);
-    const elbow = group(shoulder, 0, -0.26, 0);
-    mesh(elbow, geo.sphere(0.039), mats.sleeve);
-    mesh(elbow, geo.capsule(0.035, 0.2), mats.sleeve, 0, -0.125, 0);
-    const h = hand(elbow, s);
-    return { shoulder, elbow, hand: h, s };
-  });
-
-  // 腿
-  const pelvis = mesh(hips, geo.sphere(0.128), mats.legs, 0, -0.015, 0);
-  pelvis.scale.set(1, 0.75, 0.74);
-  const legs = [-1, 1].map((s) => {
-    const thigh = group(hips, s * 0.07, -0.03, 0);
-    mesh(thigh, geo.cyl(0.067, 0.048, 0.42, 14), mats.legs, 0, -0.21, 0);
-    const knee = group(thigh, 0, -0.42, 0);
-    mesh(knee, geo.sphere(0.048), mats.legs);
-    mesh(knee, geo.cyl(0.047, 0.032, 0.4, 14), mats.legs, 0, -0.2, 0);
-    const foot = group(knee, 0, -0.4, 0);
-    const shoe = mesh(foot, geo.capsule(0.052, 0.09), mats.shoes, 0, -0.018, 0.035);
-    shoe.rotation.x = Math.PI / 2;
-    const boot = mesh(foot, geo.cyl(0.05, 0.052, 0.13, 14), mats.shoes, 0, 0.045, 0);
-    const fin = mesh(foot, geo.cyl(0.14, 0.05, 0.38, 3), mat(0x1fa8b8), 0, -0.04, 0.27);
-    fin.rotation.x = Math.PI / 2;
-    fin.scale.z = 0.14;
-    return { thigh, knee, foot, boot, fin, s };
-  });
-
-  // 裙装
-  const skirts = {};
-  const skirt = (id, len, flare, material) => {
-    const s = mesh(hips, new THREE.CylinderGeometry(0.115, flare, len, 28, 1, true), material, 0, 0.07 - len / 2, 0);
-    s.scale.z = 0.82;
-    skirts[id] = s;
-  };
-  skirt('plaid', 0.38, 0.23, plaid());
-  skirt('long', 0.72, 0.28, new THREE.MeshStandardMaterial({ color: COLORS.dress.long, side: THREE.DoubleSide }));
-  skirt('navy', 0.46, 0.25, new THREE.MeshStandardMaterial({ color: COLORS.dress.navy, side: THREE.DoubleSide, flatShading: true }));
-
-  // 浴巾：从胸口到膝部的严密包裹
-  const towel = group(hips);
-  const towelMat = new THREE.MeshStandardMaterial({ color: 0xfdf1f3, roughness: 1, side: THREE.DoubleSide });
-  const wrap = mesh(towel, lathe([[0.19, -0.42], [0.16, -0.05], [0.13, 0.13], [0.15, 0.28], [0.146, 0.36], [0.12, 0.375]]), towelMat);
-  wrap.scale.z = 0.8;
-  mesh(towel, geo.torus(0.138, 0.016), towelMat, 0, 0.365, 0).rotation.x = Math.PI / 2;
-  towel.children[1].scale.y = 0.8;
-
-  // 翅膀
+  // 冰晶翅膀
+  const wingMat = new THREE.MeshPhysicalMaterial({ color: 0xcfeaff, emissive: 0x58b4ff, emissiveIntensity: 0.5, transparent: true, opacity: 0.72, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false });
   const wings = [-1, 1].map((s) => {
-    const w = group(chest, s * 0.05, 0.3, -0.12);
-    const wm = new THREE.MeshStandardMaterial({ color: 0xdff2ff, emissive: 0x6fb8ff, emissiveIntensity: 0.45, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
-    for (let i = 0; i < 6; i++) {
-      const f = mesh(w, geo.sphere(0.1, 10, 8), wm, s * (0.18 + i * 0.13), 0.2 - i * 0.055, -i * 0.012);
-      f.scale.set(0.8, 2.7 - i * 0.22, 0.08);
-      f.rotation.z = s * (0.7 + i * 0.14);
+    const w = attach('Chest', s * 0.05, 0.05, -0.16);
+    for (let i = 0; i < 8; i++) {
+      const f = mesh(w, geo.sphere(0.1, 12, 10), wingMat, s * (0.16 + i * 0.12), 0.24 - i * 0.05, -i * 0.012);
+      f.scale.set(0.62, 3.1 - i * 0.24, 0.05);
+      f.rotation.z = s * (0.6 + i * 0.13);
     }
-    return { w, s };
+    return { w, s, open: 0 };
   });
-
-  // 潜水装备
-  const dive = group(chest);
-  for (const s of [-1, 1]) mesh(dive, geo.capsule(0.055, 0.26), mat(0xf2c030, { metalness: 0.5, roughness: 0.3 }), s * 0.06, 0.22, -0.17);
-  box(dive, 0.28, 0.03, 0.02, mat(0x222a32), 0, 0.3, 0.11);
-  const goggles = group(head, 0, 0.012, 0.15);
-  for (const s of [-1, 1]) {
-    mesh(goggles, geo.torus(0.038, 0.009), mat(0x1fa8b8), s * 0.047, 0, 0);
-    mesh(goggles, geo.sphere(0.034), mat(0xbfefff, { transparent: true, opacity: 0.3, roughness: 0.02 }), s * 0.047, 0, 0).scale.z = 0.2;
-  }
-  mesh(goggles, geo.capsule(0.012, 0.12), mat(0x1fa8b8), 0.14, 0.03, -0.04);
 
   // 手持物与鱼竿
-  const held = group(chest, 0, 0.1, 0.34);
+  const held = group(body, 0, 1.0, 0.4);
   let heldKey = '';
-  const rod = group(chest, 0.14, 0.12, 0.25);
-  const stick = mesh(rod, geo.cyl(0.008, 0.014, 1.7, 6), mat(0x6a4a2a), 0, 0.4, 0.7);
-  stick.rotation.x = 1.05;
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.82, 1.44), new THREE.Vector3(0, -1.1, 2.6)]), new THREE.LineBasicMaterial({ color: 0xdddddd }));
-  rod.add(line);
+  const rod = group(body, 0, 1.0, 0.34);
+  mesh(rod, geo.cyl(0.008, 0.014, 1.7, 6), mat(0x6a4a2a), 0, 0.4, 0.7).rotation.x = 1.05;
+  rod.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.82, 1.44), new THREE.Vector3(0, -1.1, 2.6)]), new THREE.LineBasicMaterial({ color: 0xdddddd })));
   const bobber = mesh(rod, geo.sphere(0.05), mat(0xe03040, { emissive: 0x801020 }), 0, -1.1, 2.6);
 
-  let pitch = 0, blend = 0;
+  // 室内没有投影光，用柔和的脚底阴影把人“压”在地上
+  const blob = mesh(root, new THREE.CircleGeometry(0.42, 28).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { k: { value: 0 } },
+    vertexShader: 'varying vec2 u; void main(){ u = uv*2.0-1.0; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: 'varying vec2 u; uniform float k; void main(){ gl_FragColor = vec4(0.02,0.015,0.03, k*pow(max(0.0,1.0-length(u)),1.4)); }',
+  }), 0, 0.03, 0);
+  blob.renderOrder = 1;
+
+  // ---------- 姿势 ----------
+  const target = Object.fromEntries(MAIN.map((n) => [n, new THREE.Quaternion()]));
+  const world = Object.fromEntries(MAIN.map((n) => [n, new THREE.Quaternion()]));
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), v = new THREE.Vector3(), identity = new THREE.Quaternion(), bodyQ = new THREE.Quaternion();
+  const turn = (n, x = 0, y = 0, z = 0) => target[n].setFromEuler(e.set(x, y, z));
+  const parentWorld = (n) => (PARENT[n] ? world[PARENT[n]] : identity);
+  const settle = (n) => world[n].copy(parentWorld(n)).multiply(target[n]);
+  /** 让肢体指向“前后摆 swing、外展 side”（度），与上级骨骼当前角度无关。 */
+  const aim = (n, swing, side = 0) => {
+    const s = n.endsWith('L') ? 1 : -1;
+    q.setFromEuler(e.set(-swing * RAD, 0, side * s * RAD));
+    target[n].copy(parentWorld(n)).invert().multiply(q);
+    settle(n);
+  };
+  const legs = (s, thigh, shin, side = 0, foot = 0) => { aim(`Thigh${s}`, thigh, side); aim(`Shin${s}`, shin, side); aim(`Foot${s}`, foot, 0); };
+  const arms = (s, upper, fore, side = 9, sideFore = side * 0.6) => { aim(`UpperArm${s}`, upper, side); aim(`ForeArm${s}`, fore, sideFore); turn(`Hand${s}`); };
+  const spine = (lean = 0, twist = 0, sway = 0) => {
+    turn('Hips', 0, twist * 0.5, sway); settle('Hips');
+    turn('Spine', lean * 0.5, -twist * 0.7, -sway); settle('Spine');
+    turn('Chest', lean * 0.5, -twist * 0.8, -sway * 0.5); settle('Chest');
+  };
+  const look = (x, y, z = 0) => { turn('Neck', x * 0.35, y * 0.35, z * 0.4); turn('Head', x * 0.65, y * 0.65, z * 0.6); settle('Neck'); settle('Head'); };
+
+  const gait = (g, phase, k, opt = {}) => {
+    const { arm = 1, side = 0 } = opt;
+    SIDES.forEach((s, i) => {
+      const ph = phase + i * 0.5;
+      const th = sample(g.th[0], ph) * k, ca = sample(g.ca[0], ph) * k;
+      legs(s, th, ca, 1.5, clamp(ca * 0.45 + th * 0.25, -48, 14));
+      arms(s, sample(g.ua[0], ph) * arm * k, sample(g.fa[0], ph) * arm * k + (1 - k) * 8, sample(g.ua[1], ph) * 0.62 + side, sample(g.fa[1], ph) * 0.55);
+    });
+  };
+
+  const springs = CHAINS.map((c) => ({ ...c, bones: Array.from({ length: c.len }, (_, i) => bones[c.len > 1 ? `${c.n}${i}` : c.n]), s: Array.from({ length: c.len }, () => ({ x: 0, z: 0, vx: 0, vz: 0 })) }));
+  let pitch = 0, blend = 0, run = 0, hipY = HIP, stateKey = '', since = 1, lastYaw = 0, spin = 0, swimPhase = 0, blinkAt = 2, air = 0, landed = 9, wasGrounded = true;
+  let first = false, dressed = '';
 
   function dress(outfit, bathing) {
+    const key = `${outfit.coat}|${outfit.kimono}|${outfit.hair}|${bathing}`;
+    if (key === dressed) return;
+    dressed = key;
+    for (const [slot, name] of [['coat', 'Coat'], ['kimono', 'Kimono'], ['hair', 'Hair']]) mats[name].material.userData.tint(TINTS[slot][outfit[slot]] ?? null);
+    if (bathing) mats.Coat.material.userData.tint(0xd8cfc4);
     towel.visible = bathing;
-    mats.top.color.set(bathing ? SKIN : COLORS.top[outfit.top]);
-    const coatOn = !bathing && outfit.coat !== 'none';
-    coat.visible = coatOn;
-    if (coatOn) mats.coat.color.set(COLORS.coat[outfit.coat]);
-    mats.sleeve.color.set(bathing ? SKIN : coatOn ? COLORS.coat[outfit.coat] : COLORS.top[outfit.top]);
-    mats.legs.color.set(bathing ? SKIN : COLORS.legs[outfit.legs]);
-    mats.shoes.color.set(bathing ? SKIN : COLORS.shoes[outfit.shoes]);
-    for (const [id, s] of Object.entries(skirts)) s.visible = !bathing && outfit.dress === id;
-    turtle.visible = !bathing && outfit.top === 'turtle';
-    scarf.visible = !bathing;
-    for (const l of legs) l.boot.visible = !bathing && outfit.shoes !== 'red';
+  }
+
+  function update(t, dt, game) {
+    const p = game.player, pose = game.pose, kind = pose?.kind;
+    const bathing = kind === 'bath';
+    dress(game.outfit, bathing);
+    root.visible = kind !== 'drive' && game.space !== 'fantasy';
+    root.position.set(p.x, p.y, p.z);
+    root.rotation.y = p.yaw;
+
+    const swimming = p.mode === 'swim' && !pose, flying = p.mode === 'fly' && !pose;
+    const airborne = p.mode === 'walk' && !p.grounded && !pose;
+    if (!wasGrounded && p.grounded) landed = 0;
+    wasGrounded = p.grounded;
+    landed += dt;
+    air = airborne ? air + dt : 0;
+    blend = damp(blend, Math.min(1, p.speed / 2.2), 9, dt);
+    run = damp(run, clamp((p.speed - 2.9) / 1.6, 0, 1), 7, dt);
+    if (dt > 0) spin = damp(spin, clamp(wrapAngle(p.yaw - lastYaw) / dt, -6, 6), 8, dt);
+    lastYaw = p.yaw;
+    const breath = Math.sin(t * 1.7);
+    let wantPitch = 0, wantHip = HIP, wind = 0.05 + 0.05 * Math.sin(t * 0.9) * Math.sin(t * 0.37), coatSit = 0, flowing = 0;
+
+    if (swimming) {
+      const fast = Math.min(1, p.speed / 2.4);
+      swimPhase += dt * (0.32 + fast * 0.42);
+      wantPitch = 0.12 + fast * 1.22;
+      const g = GAITS.swim, lean = g.lean;
+      spine(0.05);
+      if (fast > 0.25) SIDES.forEach((s, i) => {
+        // 手臂走蛙泳曲线（录制时前倾 lean 度，加回去就是躯干坐标系里的角度）；双腿并拢打水，和服下摆保持合拢
+        const kick = Math.sin(swimPhase * 18.8 + i * Math.PI);
+        legs(s, 5 + kick * 11, -7 + Math.sin(swimPhase * 18.8 + i * Math.PI - 0.9) * 13, 1, -62);
+        aim(`UpperArm${s}`, sample(g.ua[0], swimPhase) + lean, sample(g.ua[1], swimPhase) * 0.85);
+        aim(`ForeArm${s}`, sample(g.fa[0], swimPhase) + lean, sample(g.fa[1], swimPhase) * 0.85);
+        turn(`Hand${s}`);
+      });
+      else SIDES.forEach((s, i) => {
+        const k = Math.sin(t * 2.4 + i * Math.PI);
+        legs(s, 14 + k * 16, -14 + k * 12, 4, -34);
+        arms(s, 24 + Math.sin(t * 2) * 12, 52 + Math.sin(t * 2) * 10, 52, 40 + Math.cos(t * 2) * 22);
+      });
+      look(-wantPitch * 0.6, 0);
+      wind = 0.2; flowing = 1;
+    } else if (flying) {
+      const fast = Math.min(1, p.speed / 6);
+      wantPitch = 0.08 + fast * 0.85;
+      spine(0.04 * breath, 0, clamp(-spin * 0.05, -0.2, 0.2));
+      SIDES.forEach((s, i) => {
+        legs(s, i ? 4 : 22 - fast * 16, (i ? -22 : -34) - fast * 6, 3, -42);
+        arms(s, -14 - fast * 26, 4 - fast * 22, 40 - fast * 14 + Math.sin(t * 2) * 3);
+      });
+      look(-wantPitch * 0.62, clamp(spin * 0.12, -0.4, 0.4));
+      wind = 0.15 + fast * 0.35; flowing = fast;
+    } else if (kind === 'pet' || (p.crouch && !pose)) {
+      wantHip = 0.5; wantPitch = 0.16;
+      spine(0.18);
+      const w = kind === 'pet' ? 0 : blend, ph = (p.stride / STRIDE) * Math.PI;
+      SIDES.forEach((s, i) => legs(s, 84 + Math.sin(ph + i * Math.PI) * 18 * w, -50 + Math.sin(ph + i * Math.PI) * 16 * w, 7, 0));
+      arms('L', 30, 72, 10, -6);
+      if (kind === 'pet') arms('R', 52 + Math.sin(t * 7) * 9, 66 + Math.sin(t * 7) * 12, 6, -4); else arms('R', 30, 72, 10, -6);
+      look(kind === 'pet' ? 0.32 : -0.1, 0);
+      coatSit = 0.35;
+    } else if (kind === 'sit' || bathing) {
+      wantHip = bathing ? 0.27 : 0.57;
+      spine(bathing ? -0.1 : 0.03 + breath * 0.008);
+      for (const s of SIDES) {
+        if (bathing) legs(s, 78, 86, 3, 60); else legs(s, 78, 2, 3, 0);
+        if (bathing) arms(s, 24, 62, 26, 6); else arms(s, 24, 66, 12, -10);
+      }
+      look(0.05, clamp(wrapAngle(game.cam.yaw - p.yaw), -0.8, 0.8) * 0.5);
+      if (pose.eating > 0) { const k = Math.abs(Math.sin(t * 3)); arms('R', 34 + k * 26, 96 + k * 40, 12, -26); look(0.22 - k * 0.14, 0); }
+      if (game.carry?.kind === 'book') { for (const s of SIDES) arms(s, 30, 92, 8, -12); look(0.34, 0); }
+      coatSit = 1;
+    } else if (kind === 'lie') {
+      spine();
+      for (const s of SIDES) { legs(s, 2, 0, 3, 40); arms(s, 6, 30, 12, -22); }
+      look(0.02, clamp(wrapAngle(game.cam.yaw - p.yaw), -1, 1) * 0.35);
+    } else if (kind === 'climb') {
+      spine(0.06);
+      SIDES.forEach((s, i) => { const k = Math.sin(t * 6 + i * Math.PI); legs(s, 42 + k * 30, -28 + k * 12, 4, 0); arms(s, 122 - k * 24, 158 - k * 14, 8, 2); });
+      look(-0.35, 0);
+    } else if (kind === 'fish' || kind === 'wash' || kind === 'bowl') {
+      const bite = kind === 'fish' && pose.state === 'bite', shake = bite ? Math.sin(t * 26) * 4 : 0;
+      wantPitch = kind === 'wash' ? 0.2 : bite ? -0.08 : 0.03;
+      spine(0.04);
+      legs('L', 9, -2, 5); legs('R', -7, -13, 5);
+      SIDES.forEach((s, i) => arms(s, 30 + shake, (kind === 'wash' ? 68 + Math.sin(t * 9 + i * 3) * 12 : 84) + shake, 6, -13));
+      look(0.14, 0);
+    } else if (airborne) {
+      const up = clamp(p.vy / 4.4, -1, 1);
+      wantPitch = 0.08;
+      spine(0.06);
+      legs('L', 46 - (1 - up) * 10, -46 + (1 - up) * 14, 2, -26); legs('R', 14 - (1 - up) * 6, -62 + (1 - up) * 24, 2, -40);
+      for (const s of SIDES) arms(s, 20 + up * 22, 58, 34 + (1 - up) * 10, 26);
+      look(up < 0 ? 0.18 : -0.1, 0);
+    } else {
+      // 站立 → 走 → 跑，由速度连续混合。脚跟着地对齐脚印事件
+      const phase = p.stride / (2 * STRIDE) - 0.5 + 5 / 24;
+      const turnHead = game.panel?.type === 'makeup' ? 0 : clamp(wrapAngle(game.cam.yaw - p.yaw), -1.1, 1.1);
+      const swing = Math.sin(phase * Math.PI * 2);
+      if (blend > 0.04) {
+        spine(0.02 + run * 0.1, swing * (0.07 + run * 0.12) * blend, Math.cos(phase * Math.PI * 2) * 0.025 * blend);
+        gait(GAITS.walk, phase, blend);
+        if (run > 0.02) {
+          const walkPose = MAIN.map((n) => target[n].clone());
+          gait(GAITS.run, phase + 0.02, 0.92, { arm: 0.8 });
+          MAIN.forEach((n, i) => { target[n].copy(walkPose[i].slerp(target[n], run)); });
+          for (const n of MAIN) settle(n);
+        }
+        const bob = sample(GAITS.walk.hip, phase) * (1 - run) + sample(GAITS.run.hip, phase) * run;
+        wantHip = HIP + (bob * 1.1 - run * 0.012) * blend * S;
+      } else {
+        const shift = Math.sin(t * 0.45);
+        spine(0.015 + breath * 0.012, shift * 0.05, shift * 0.018);
+        SIDES.forEach((s, i) => { legs(s, (i ? -1 : 1) * 3, (i ? -1 : 1) * 1 - 2, 2); arms(s, 2 + breath * 1.2, 12 + breath * 2 + (i ? 3 : 0), 9); });
+      }
+      const squash = landed < 0.3 ? Math.sin((landed / 0.3) * Math.PI) : 0;
+      if (squash) { wantHip -= squash * 0.1; for (const s of SIDES) legs(s, 26 * squash, -22 * squash, 2); }
+      wantPitch = run * 0.16;
+      look(0.02 - run * 0.1 + breath * 0.01, (game.cam.view === 'auto' || game.cam.view === 'front' ? turnHead * 0.5 * (1 - blend * 0.7) : 0) + clamp(spin * 0.06, -0.3, 0.3), Math.sin(t * 0.6) * 0.02);
+    }
+
+    const carrying = !!game.carry && !swimming && !flying && !bathing;
+    held.visible = carrying;
+    if (carrying && kind !== 'sit') for (const s of SIDES) arms(s, 22, 86, 7, -11);
+
+    // 扔雪球：右臂后引再甩出
+    const tossed = game.time - (game.throwAt ?? -9);
+    if (tossed < 0.4 && !pose) { const f = clamp(tossed / 0.22, 0, 1); arms('R', 150 - f * 110, 190 - f * 130, 12, 4); }
+
+    // 状态切换时缓慢过渡，稳定后紧跟曲线
+    const key = `${p.mode}|${kind}|${airborne}|${p.crouch}|${carrying}`;
+    if (key !== stateKey) { stateKey = key; since = 0; }
+    since += dt;
+    const rate = since < 0.35 ? 11 : 40, k = 1 - Math.exp(-rate * dt);
+    for (const n of MAIN) bones[n].quaternion.slerp(target[n], k);
+    pitch = damp(pitch, wantPitch, 5, dt);
+    hipY = damp(hipY, wantHip, since < 0.35 ? 11 : 30, dt);
+    bones.Hips.position.copy(rest.Hips);
+    bones.Hips.position.y += (hipY - HIP) / S;
+    if (kind === 'lie') {
+      body.rotation.x = -Math.PI / 2;
+      body.position.set(0, SEATS[pose.seat] ? 0.74 : 0, 0.4);
+    } else {
+      body.rotation.x = pitch;
+      body.position.set(0, hipY - hipY * Math.cos(pitch), -hipY * Math.sin(pitch));
+    }
+
+    // ---------- 头发、衣摆、袖子 ----------
+    bodyQ.setFromEuler(e.set(body.rotation.x, 0, 0));
+    for (const n of MAIN) world[n].copy(PARENT[n] ? world[PARENT[n]] : bodyQ).multiply(bones[n].quaternion);
+    const speed = swimming || flying ? p.speed * 0.5 : p.speed;
+    const drag = clamp(speed * 0.055, 0, 0.42) + wind;
+    const forward = Object.fromEntries(SIDES.map((s) => { v.set(0, -1, 0).applyQuaternion(bones[`Thigh${s}`].quaternion); return [s, Math.atan2(v.z, -v.y)]; }));
+    // 头发搭在背上：最多垂到与背部平行
+    v.set(0, -1, 0).applyQuaternion(world.Chest).applyQuaternion(q.copy(world.Head).invert());
+    const backLimit = Math.atan2(-v.z, -v.y) - 0.08;
+    const steps = Math.max(1, Math.ceil(dt / 0.012)), h = Math.min(dt, 0.1) / steps;
+    springs.forEach((c, ci) => {
+      const up = world[c.parent];
+      v.set(0, -1, 0).applyQuaternion(q.copy(up).invert());
+      const hang = c.hang * (1 - flowing * 0.8) * (kind === 'lie' ? 0 : 1);
+      let x = clamp(Math.atan2(-v.z, -v.y), -1.5, 1.5) * hang + drag * c.air, z = Math.asin(clamp(v.x, -1, 1)) * hang + spin * 0.035 * c.air;
+      if (!swimming && airborne) x -= clamp(p.vy * 0.03, -0.2, 0.2) * c.air;
+      if (c.zone) {
+        // 腿往前顶起前襟，往后踢起后摆；坐下时向四周铺开
+        const f = forward[c.side];
+        if (c.zone === 'F') x = Math.min(x * 0.4, -Math.max(0, f) * 0.78);
+        else if (c.zone === 'S') x = x * 0.7 - f * 0.4;
+        else x = Math.max(x, Math.max(0, -f) * 0.8);
+        if (coatSit) { x = damp(x, { F: -1.12, S: -0.75, B: 0.72 }[c.zone] * coatSit, 1e3, 1); z += (c.side === 'L' ? 1 : -1) * (c.zone === 'S' ? 0.25 : 0.05) * coatSit; }
+      } else if (c.parent === 'Head') x = Math.max(x, backLimit);
+      c.s.forEach((s, i) => {
+        const wave = Math.sin(t * (1.5 + i * 0.3) + ci * 0.9 - i * 0.8) * (0.02 + drag * 0.09 + flowing * 0.05);
+        const share = (i === 0 ? 0.62 : 0.3);
+        const tx = x * share + wave, tz = z * share + wave * 0.45;
+        const stiff = c.stiff * (1 - i * 0.22), dampK = 2 * Math.sqrt(stiff) * 0.42;
+        for (let n = 0; n < steps; n++) {
+          s.vx += ((tx - s.x) * stiff - s.vx * dampK) * h; s.x += s.vx * h;
+          s.vz += ((tz - s.z) * stiff - s.vz * dampK) * h; s.z += s.vz * h;
+        }
+        s.x = clamp(s.x, -1.4, 1.4); s.z = clamp(s.z, -0.8, 0.8);
+        c.bones[i].rotation.set(s.x, 0, s.z);
+      });
+    });
+
+    // 眨眼：随机间隔，偶尔连眨；躺下时闭眼
+    blinkAt -= dt;
+    if (blinkAt < -0.17) blinkAt = Math.random() < 0.18 ? 0.12 : 2 + Math.random() * 3.6;
+    const lids = blinkAt < 0 ? Math.sin(clamp(-blinkAt / 0.17, 0, 1) * Math.PI) : 0;
+    shared.uBlink.value = kind === 'lie' && pose.t > 2 ? damp(shared.uBlink.value, 1, 3, dt) : game.panel?.type === 'makeup' ? 0 : lids;
+
+    const itemKey = game.carry ? `${game.carry.kind}:${game.carry.id}` : '';
+    if (itemKey !== heldKey) {
+      heldKey = itemKey;
+      held.clear();
+      if (game.carry) held.add(makeServing(game.carry));
+    }
+    held.position.set(0, kind === 'sit' ? 0.92 : 1.0, 0.4);
+    rod.visible = kind === 'fish';
+    if (rod.visible) bobber.position.y = -1.1 + (pose.state === 'bite' ? Math.sin(t * 28) * 0.12 : Math.sin(t * 2) * 0.03);
+    for (const w of wings) {
+      w.open = damp(w.open, flying ? 1 : 0, 5, dt);
+      w.w.visible = w.open > 0.03;
+      w.w.scale.setScalar(Math.max(0.01, w.open) / S);
+      w.w.rotation.y = w.s * (0.25 + Math.sin(t * (3 + Math.max(0, p.vy))) * 0.35);
+    }
+    blob.visible = p.mode === 'walk' && kind !== 'lie' && !bathing;
+    blob.material.uniforms.k.value = 0.62 * clamp(1 - air * 1.6, 0.15, 1);
+  }
+
+  const headBones = ['Neck', 'LockL0', 'LockR0'];
+  function setFirstPerson(on) {
+    first = on;
+    for (const n of headBones) bones[n].scale.setScalar(on ? 0.001 : 1);
   }
 
   return {
-    root, face, headMesh, head,
-    parts: { towel, coat, wings, dive, goggles },
-    update(t, dt, game) {
-      const p = game.player, pose = game.pose;
-      const kind = pose?.kind;
-      const bathing = kind === 'bath';
-      dress(game.outfit, bathing);
-      root.visible = kind !== 'drive' && game.space !== 'fantasy';
-      root.position.set(p.x, p.y, p.z);
-      root.rotation.y = p.yaw;
-      body.rotation.set(0, 0, 0);
-      body.position.set(0, 0, 0);
-      hips.position.y = 0.9;
-      chest.rotation.set(0, 0, 0);
-      head.rotation.set(0, 0, 0);
-      for (const a of arms) { a.shoulder.rotation.set(0, 0, a.s * 0.1); a.elbow.rotation.set(-0.08, 0, 0); a.hand.rotation.set(0, 0, 0); }
-      for (const l of legs) { l.thigh.rotation.set(0, 0, 0); l.knee.rotation.set(0, 0, 0); l.foot.rotation.set(0, 0, 0); }
-
-      const swimming = p.mode === 'swim' && !pose;
-      const flying = p.mode === 'fly' && !pose;
-      blend = damp(blend, Math.min(1, p.speed / 2.7), 8, dt);
-      let wantPitch = 0;
-
-      if (swimming) {
-        const fast = Math.min(1, p.speed / 2);
-        wantPitch = 1.35 * fast + 0.12;
-        const s = t * (2.2 + fast * 3);
-        for (const a of arms) {
-          const k = s + (a.s > 0 ? Math.PI : 0);
-          a.shoulder.rotation.set(fast > 0.3 ? -Math.PI * 0.5 - Math.sin(k) * 1.4 : -0.5 + Math.sin(s) * 0.3, 0, a.s * (0.35 + (1 - fast) * 0.7 + Math.cos(k) * 0.25));
-          a.elbow.rotation.x = -0.35 - Math.max(0, Math.cos(k)) * 0.5;
-        }
-        for (const l of legs) { l.thigh.rotation.x = Math.sin(s * 1.7 + (l.s > 0 ? Math.PI : 0)) * 0.42; l.knee.rotation.x = 0.25; l.foot.rotation.x = 0.7; }
-        head.rotation.x = -wantPitch * 0.62;
-      } else if (flying) {
-        const fast = Math.min(1, p.speed / 6);
-        wantPitch = 0.12 + fast * 0.65;
-        for (const a of arms) a.shoulder.rotation.set(0.25 + fast * 0.4, 0, a.s * (0.75 - fast * 0.4 + Math.sin(t * 2) * 0.05));
-        for (const l of legs) { l.thigh.rotation.x = 0.12 + l.s * 0.08; l.knee.rotation.x = 0.35 + Math.sin(t * 1.5 + l.s) * 0.08; l.foot.rotation.x = 0.5; }
-        head.rotation.x = -wantPitch * 0.7;
-      } else if (!pose || kind === 'pet') {
-        const run = p.speed > 3.4 ? 1 : 0;
-        const phase = (p.stride / STRIDE) * Math.PI;
-        const amp = blend * (run ? 0.85 : 0.48);
-        for (const l of legs) {
-          const k = phase + (l.s > 0 ? Math.PI : 0);
-          l.thigh.rotation.x = -Math.cos(k) * amp;
-          l.knee.rotation.x = Math.max(0, Math.sin(k)) * amp * (run ? 1.7 : 1.1);
-        }
-        for (const a of arms) {
-          a.shoulder.rotation.x = Math.cos(phase + (a.s > 0 ? Math.PI : 0)) * amp * 0.75;
-          a.elbow.rotation.x = -0.12 - run * blend * 1.1;
-        }
-        hips.position.y = 0.9 + Math.abs(Math.sin(phase)) * 0.025 * blend - (run ? 0.02 : 0);
-        wantPitch = run * blend * 0.17;
-        if (p.crouch) { hips.position.y = 0.55; for (const l of legs) { l.thigh.rotation.x -= 1.25; l.knee.rotation.x += 2.1; l.foot.rotation.x -= 0.85; } wantPitch = 0.28; }
-        if (!p.grounded && p.mode === 'walk') for (const l of legs) { l.thigh.rotation.x = -0.55; l.knee.rotation.x = 1; }
-        if (kind === 'pet') {
-          hips.position.y = 0.55;
-          for (const l of legs) { l.thigh.rotation.x = -1.25; l.knee.rotation.x = 2.1; l.foot.rotation.x = -0.85; }
-          arms[1].shoulder.rotation.set(-0.85 + Math.sin(t * 7) * 0.18, 0, 0.05);
-          arms[1].elbow.rotation.x = -0.35 + Math.sin(t * 7) * 0.2;
-        }
-      } else if (kind === 'sit' || kind === 'bath') {
-        const seatH = kind === 'bath' ? 0.18 : 0.52;
-        hips.position.y = seatH;
-        for (const l of legs) { l.thigh.rotation.x = -1.5; l.knee.rotation.x = kind === 'bath' ? 0.15 : 1.5; }
-        for (const a of arms) { a.shoulder.rotation.x = -0.35; a.elbow.rotation.x = -0.75; }
-        if (pose.eating > 0) { arms[1].shoulder.rotation.x = -0.9 - Math.abs(Math.sin(t * 4)) * 0.4; arms[1].elbow.rotation.x = -1.6; }
-        if (game.carry?.kind === 'book') for (const a of arms) { a.shoulder.rotation.set(-0.6, 0, -a.s * 0.18); a.elbow.rotation.x = -1.15; }
-      } else if (kind === 'lie') {
-        body.rotation.x = -Math.PI / 2;
-        body.position.set(0, SEATS[pose.seat] ? 0.7 : 0, 0.85);
-      } else if (kind === 'climb') {
-        for (const a of arms) { a.shoulder.rotation.x = -2.5 + Math.sin(t * 8 + a.s) * 0.4; a.elbow.rotation.x = -0.4; }
-        for (const l of legs) { l.thigh.rotation.x = -0.5 + Math.sin(t * 8 - l.s) * 0.45; l.knee.rotation.x = 0.9; }
-      } else if (kind === 'fish' || kind === 'wash' || kind === 'bowl') {
-        for (const a of arms) { a.shoulder.rotation.set(-0.7, 0, -a.s * 0.12); a.elbow.rotation.x = -0.65 + (kind === 'wash' ? Math.sin(t * 9 + a.s) * 0.2 : 0); }
-        if (kind === 'wash') wantPitch = 0.25;
-      }
-      pitch = damp(pitch, wantPitch, 5, dt);
-      if (kind !== 'lie') {
-        // 绕髋部俯仰
-        const hy = hips.position.y;
-        body.rotation.x = pitch;
-        body.position.y = hy - hy * Math.cos(pitch);
-        body.position.z = -hy * Math.sin(pitch);
-      }
-
-      const key = game.carry ? `${game.carry.kind}:${game.carry.id}` : '';
-      if (key !== heldKey) {
-        heldKey = key;
-        held.clear();
-        if (game.carry) held.add(makeServing(game.carry));
-      }
-      held.visible = !!game.carry && !swimming && !flying && !bathing;
-      if (held.visible && kind !== 'sit') for (const a of arms) { a.shoulder.rotation.set(-0.45, 0, -a.s * 0.08); a.elbow.rotation.x = -1.05; }
-      rod.visible = kind === 'fish';
-      if (rod.visible) bobber.position.y = -1.1 + (pose.state === 'bite' ? Math.sin(t * 28) * 0.12 : Math.sin(t * 2) * 0.03);
-
-      // 头发与围巾轻摆
-      const wind = (swimming ? 0.5 : flying ? 0.45 : 0) + blend * 0.22;
-      locks.forEach((l, i) => {
-        l.rotation.x = Math.sin(t * 1.8 + i * 0.8) * 0.035 + (i < 9 ? wind * 0.55 : wind * 0.2) - (kind === 'lie' ? 0 : pitch * (swimming ? 0.15 : 0.35));
-        l.rotation.z = Math.sin(t * 1.3 + i) * 0.03;
-      });
-      tails.forEach((s, i) => {
-        s.rotation.x = -wind * 0.9 + Math.sin(t * 2.3 + i * 2) * 0.1 - pitch * 0.6;
-        s.rotation.z = Math.sin(t * 1.7 + i) * 0.08;
-      });
-      const wingOpen = flying ? 1 : 0;
-      for (const { w, s } of wings) {
-        const cur = w.userData.open ?? 0;
-        w.userData.open = damp(cur, wingOpen, 5, dt);
-        w.visible = w.userData.open > 0.03;
-        w.scale.setScalar(Math.max(0.01, w.userData.open));
-        w.rotation.y = s * (0.25 + Math.sin(t * 4.2) * 0.35);
-      }
-      dive.visible = goggles.visible = swimming;
-      for (const l of legs) l.fin.visible = swimming;
+    root, face, headMesh, bones, skeleton,
+    parts: { towel, wings },
+    get firstPerson() { return first; },
+    update, setFirstPerson,
+    /** 镜子要照出完整的人：临时恢复头部，画完再藏起来并刷新骨骼。 */
+    withHead(draw) {
+      if (!first) return draw();
+      setFirstPerson(false);
+      root.updateMatrixWorld(true);
+      draw();
+      setFirstPerson(true);
+      root.updateMatrixWorld(true);
+      skeleton.update();
+      return undefined;
     },
-    /** 第一人称时隐藏头部；镜子渲染前临时恢复。 */
-    setFirstPerson(on) { head.visible = !on; scarf.scale.setScalar(on ? 0.001 : 1); },
+    /** 化妆：射线与脸部求交，返回贴图坐标。 */
+    pickFace(raycaster) {
+      headMesh.computeBoundingSphere();
+      return raycaster.intersectObject(headMesh, false)[0]?.uv;
+    },
+    /** 环境给角色的轮廓光与补光。 */
+    setLighting(color, strength, fill) { shared.uRim.value.set(color).multiplyScalar(strength); shared.uFill.value = fill; },
   };
 }

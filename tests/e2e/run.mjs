@@ -224,9 +224,9 @@ await scenario('衣柜独立搭配；化妆特写可绘制、擦除、撤销', a
   await ev(() => { window.__aurora.game.carry = null; window.__aurora.place({ x: -12.5, y: 1.5, z: -6, yaw: Math.PI }); });
   await ev(() => { window.__aurora.game.player.yaw = 0; });
   await interact('wardrobe');
-  await page.click('[data-outfit="coat:none"]');
-  await page.click('[data-outfit="dress:long"]');
-  await page.click('[data-outfit="shoes:red"]');
+  await page.click('[data-outfit="coat:indigo"]');
+  await page.click('[data-outfit="kimono:ice"]');
+  await page.click('[data-outfit="hair:frost"]');
   await ev(() => { const g = window.__aurora.game; g.player.yaw = Math.PI; g.cam.yaw = 0; g.cam.pitch = -0.1; });
   await shot('13-wardrobe');
   await press('KeyX');
@@ -573,8 +573,8 @@ await scenario('饥饿满格：倒计时 10 秒内不能动，结束扣一次血
 await scenario('刷新页面恢复默认装扮与生命', async () => {
   await page.reload();
   await page.waitForFunction(() => window.__aurora);
-  const d = await ev(() => [window.__aurora.game.survival.lives, window.__aurora.game.survival.hunger, window.__aurora.game.outfit.coat, window.__aurora.game.outfit.dress, window.__aurora.view.girl.face.painted()]);
-  assert.deepEqual(d, [10, 0, 'red', 'plaid', 0]);
+  const d = await ev(() => [window.__aurora.game.survival.lives, window.__aurora.game.survival.hunger, window.__aurora.game.outfit.coat, window.__aurora.game.outfit.kimono, window.__aurora.view.girl.face.painted()]);
+  assert.deepEqual(d, [10, 0, 'cocoa', 'sakura', 0]);
 });
 
 console.log(results.map((r) => r.join(' | ')).join('\n'));

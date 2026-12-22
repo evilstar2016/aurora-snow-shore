@@ -1,11 +1,13 @@
 import { MAX } from '../core/survival.js';
+import { QUESTS, SHARDS, currentQuest } from '../core/adventure.js';
 import { VIEW_NAMES } from '../core/camera.js';
 
 export function createHud(game) {
   const $ = (id) => document.getElementById(id);
   const cells = (id) => Array.from({ length: MAX }, () => $(id).appendChild(document.createElement('i')));
   const lives = cells('lives'), hunger = cells('hunger');
-  let toastTimer = null;
+  const shardCells = SHARDS.map((s) => Object.assign($('shardbar').appendChild(document.createElement('i')), { title: s.hint }));
+  let toastTimer = null, questTimer = null;
   const MODE = { walk: '步行', swim: '游泳', fly: '飞行', sub: '潜艇' };
 
   return {
@@ -14,6 +16,12 @@ export function createHud(game) {
       $('toast').classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3200);
+    },
+    questDone(text) {
+      $('questdone').textContent = `✓ ${text}`;
+      $('questdone').classList.add('show');
+      clearTimeout(questTimer);
+      questTimer = setTimeout(() => $('questdone').classList.remove('show'), 3600);
     },
     droplets() {
       for (let i = 0; i < 60; i++) {
@@ -31,6 +39,10 @@ export function createHud(game) {
       hunger.forEach((c, i) => c.classList.toggle('f', i < s.hunger));
       const mode = game.space === 'whale' ? '鲸鱼腹中' : game.space === 'fantasy' ? '幻想空间' : MODE[game.player.mode];
       $('info').textContent = `${mode} · 视角：${game.pose?.kind === 'drive' ? (game.sub.view === 'ext' ? '潜艇外部' : '驾驶座') : VIEW_NAMES[game.cam.view]} · 鱼 ${game.inventory.fish}`;
+      const q = currentQuest(game), box = $('quest');
+      box.firstElementChild.textContent = q ? `任务 ${game.quests.size + 1}/${QUESTS.length}` : '任务全部完成';
+      box.children[1].textContent = q ? `${q.text}${q.goal ? `（${Math.min(q.goal, q.count(game))}/${q.goal}）` : ''}` : '极光、大海和木屋，都是你的了';
+      SHARDS.forEach((s, i) => shardCells[i].classList.toggle('f', game.shards.has(s.id)));
       $('freeze').style.display = s.freeze > 0 ? 'flex' : 'none';
       if (s.freeze > 0) $('countdown').textContent = Math.ceil(s.freeze);
 

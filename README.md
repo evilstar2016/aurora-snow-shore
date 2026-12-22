@@ -1,7 +1,7 @@
 # 极光雪岸 Aurora Snow Shore
 
 一个可以在浏览器里闲逛的 3D 世界：雪夜极光、暖灯木屋、海底玻璃套间、潜艇，还有一头能游进去的鲸鱼。
-Three.js + JavaScript + Web Audio，造型、纹样、电视短片和声音全部由代码生成。
+Three.js + JavaScript + Web Audio。主角是绑骨模型，其余场景、纹样、电视短片和声音由代码生成。
 
 **在线试玩：** https://evilstar2016.github.io/aurora-snow-shore/
 
@@ -28,6 +28,7 @@ npm run preview   # 预览产物 http://localhost:4180
 | 鼠标拖动 | 转头、环顾 |
 | Shift / Space / C | 奔跑 / 跳跃 / 蹲下 |
 | T | 互动：开门、坐、躺、开灯、做饭、钓鱼、摸猫、登艇…… |
+| F | 朝镜头方向扔雪球（户外步行时） |
 | X | 退出坐卧、钓鱼、潜艇或界面 |
 | V | 自动跟随 / 第一人称 / 背后 / 正面自拍（潜艇内：外部 / 驾驶座） |
 | G | 起飞 / 减速降落 |
@@ -36,6 +37,12 @@ npm run preview   # 预览产物 http://localhost:4180
 | N | 切换导航目标 |
 | P / K / [ ] | 电视：暂停、换集、音量 |
 | M / H | 静音 / 按键帮助 |
+
+## 任务与收集
+
+- 左上角显示当前任务，共 10 个，从壁炉取暖一直到集齐碎片。提前做完的任务同样算数。导航默认指向当前任务。
+- 12 枚极光碎片散落在雪地、松林、屋顶上空、海里、玻璃套间和鲸鱼肚子里，靠近即可拾取，室外的有光柱指引。集齐后夜空进入极光祭。
+- 雪地上有 7 个雪人，用雪球打散，过一会儿会重新堆起来。
 
 ## 游玩路线
 
@@ -70,19 +77,25 @@ src/core/    规则与状态，不依赖 DOM 和 Three.js
   layout.js        世界坐标的唯一来源（碰撞、渲染、地图、导航共用）
   game.js          移动、姿势、场景状态
   interaction*.js  所有可互动对象与 T 键仲裁
+  adventure.js     任务链、极光碎片、雪球与雪人
   survival / navigation / ocean / cat / sub / whale-space / camera …
 src/view/    Three.js 渲染：环境、木屋、玻璃套间、角色、动物、鲸腹
+  character.js     主角：骨骼姿势、步态、头发衣摆弹簧、眨眼、换色、化妆
+  gaits.js         走 / 跑 / 游的步态曲线
+  environment.js / effects.js  天空、雪地、海、松林、远山 / 碎片、雪球、粒子
+public/models/hero.glb  主角模型（约 3 MB，10 万面）
 src/audio/   Web Audio 合成与混音规则
 src/ui/      HUD、面板、小地图
 ```
 
-动态点光源固定 7 盏（按距离分配），飘雪、脚印、水花、动物数量都有固定上限。
+动态点光源固定 7 盏（按距离分配），飘雪、脚印、水花、粒子、动物数量都有固定上限。帧率持续低于 40 时会自动关闭泛光，再降低分辨率。
 
 ## 素材与许可
 
-- 角色、场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部模型、图片或音频文件。
+- 场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
+- **主角模型 `public/models/hero.glb` 不在 MIT 许可范围内。** 它由 Tripo Studio 生成，步态曲线也取自 Tripo 的动作。形象是《鬼灭之刃》的祢豆子，版权归原权利人所有，仅供个人体验；公开发布或分发前，请换成你有权使用的角色。
 - 第三方库：[three.js](https://github.com/mrdoob/three.js) 0.187.0（MIT）。构建与测试工具：[Vite](https://github.com/vitejs/vite)（MIT）、[playwright-core](https://github.com/microsoft/playwright)（Apache-2.0）。
-- 本项目以 MIT 许可发布，见 `LICENSE`。
+- 其余内容以 MIT 许可发布，见 `LICENSE`。
 
 ### 换成自己的电视短片
 

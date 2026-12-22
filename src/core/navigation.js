@@ -1,13 +1,15 @@
 import { POI } from './layout.js';
 import { fishingSpot } from './terrain.js';
 import { wrapAngle } from './math.js';
+import { questTarget } from './adventure.js';
 
-export const NAV_TARGETS = ['house', 'fishing', 'sub', 'dock'];
+export const NAV_TARGETS = ['quest', 'house', 'fishing', 'sub', 'dock'];
 
 /** 小地图、指南针、水下箭头共用的目标表，全部是真实世界坐标。 */
 export function navPoints(game) {
-  const s = game.sub;
+  const s = game.sub, quest = questTarget(game);
   return {
+    ...(quest && { quest }),
     house: POI.house,
     fishing: fishingSpot(),
     sub: { name: '潜艇', x: s.x, y: s.y, z: s.z, color: '#ffe46b' },
@@ -24,7 +26,8 @@ export function bearing(from, to) {
 export const compassName = (deg) => ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][Math.round(deg / 45) % 8];
 
 export function navInfo(game, key) {
-  const t = navPoints(game)[key];
+  // 任务全部完成后，任务目标退回木屋
+  const points = navPoints(game), t = points[key] ?? points.house;
   const p = game.player;
   const b = bearing(p, t);
   return {

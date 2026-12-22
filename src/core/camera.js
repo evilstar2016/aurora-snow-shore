@@ -29,7 +29,7 @@ export function cameraPose(game, solids) {
     return { pos: { x: p.x + 0.7, y: p.y + 2.2, z: p.z + 0.9 }, look: { x: p.x - 4.5, y: p.y + 0.1, z: p.z } };
   }
   const posed = game.pose && ['sit', 'lie', 'bath'].includes(game.pose.kind);
-  const headY = game.pose?.kind === 'lie' ? 0.75 : posed ? 1.18 : p.crouch ? 1.0 : p.mode === 'swim' ? 1.05 : 1.55;
+  const headY = game.pose?.kind === 'lie' ? 0.75 : posed ? 1.12 : p.crouch ? 1.0 : p.mode === 'swim' ? 1.05 : 1.46;
   const head = { x: p.x, y: p.y + headY, z: p.z };
   const view = game.space === 'whale' ? 'first' : c.view;
   if (view === 'first' || game.panel?.type === 'bookRead') {
@@ -38,8 +38,8 @@ export function cameraPose(game, solids) {
   }
   if (game.panel?.type === 'makeup') {
     const f = dir(p.yaw, 0);
-    const face = { x: p.x, y: p.y + 1.55, z: p.z };
-    return { pos: { x: face.x + f.x * 0.75, y: face.y, z: face.z + f.z * 0.75 }, look: face };
+    const face = { x: p.x, y: p.y + 1.455, z: p.z };
+    return { pos: { x: face.x + f.x * 0.8, y: face.y, z: face.z + f.z * 0.8 }, look: face };
   }
   const yaw = view === 'front' ? c.yaw + Math.PI : c.yaw;
   const pitch = view === 'front' ? -c.pitch : c.pitch;

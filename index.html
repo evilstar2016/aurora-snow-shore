@@ -13,6 +13,7 @@
     <div id="navbox">
       <canvas id="minimap" width="200" height="233"></canvas>
       <button id="compass" title="切换导航目标（N）"></button>
+      <div id="quest"><small></small><p></p><div id="shardbar"></div></div>
     </div>
     <div id="status">
       <div class="row"><span>生命</span><div id="lives" class="cells"></div></div>
@@ -35,6 +36,7 @@
       <button data-key="BracketLeft">音量−</button>
       <button data-key="BracketRight">音量+</button>
     </div>
+    <div id="questdone"></div>
     <div id="toast"></div>
     <div id="prompt"></div>
   </div>
@@ -43,8 +45,8 @@
   <div id="start">
     <h1>极光雪岸</h1>
     <p>雪夜、木屋、深海，和一头很大的鲸鱼。</p>
-    <p class="keys">WASD / 方向键移动 · 拖动鼠标转头 · T 互动 · X 退出 · V 视角 · G 飞行 · H 全部按键</p>
-    <button id="enter">点击进入</button>
+    <p class="keys">WASD / 方向键移动 · 拖动鼠标转头 · T 互动 · F 扔雪球 · X 退出 · V 视角 · G 飞行 · H 全部按键</p>
+    <button id="enter" disabled>正在载入…</button>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

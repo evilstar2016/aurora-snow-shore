@@ -17,10 +17,12 @@ import { RECIPES, DRINKS, defaultOutfit } from './data.js';
 import { createBowling, rollBall, stepBowling, LANE } from './games.js';
 import { VIEWS, VIEW_NAMES } from './camera.js';
 import { NAV_TARGETS } from './navigation.js';
+import { createAdventure, stepAdventure, throwSnowball } from './adventure.js';
 import { clamp, damp, dampAngle, wrapAngle, rng, dist3d } from './math.js';
 
 export const SPEED = { walk: 2.7, run: 4.8, crouch: 1.3, swim: 3.4, sprint: 5.2, fly: 8, sub: 6, whale: 6 };
 export const STRIDE = 0.78;
+const JUMP_BUFFER = 0.14, COYOTE = 0.1; // 落地前一点按跳、刚离开边缘时按跳都算数
 const SWIM_ENTER = -1.1;     // 脚底低于此且水深足够时开始游泳
 const SURFACE = -1.15;       // 游泳时脚底最高位置
 
@@ -51,12 +53,13 @@ export function createGame({ seed = 1 } = {}) {
       cabin: { episode: 0, playing: true, volume: 0.6, time: 0 },
       glass: { episode: 0, playing: true, volume: 0.6, time: 0 },
     },
-    navTarget: 'house',
+    navTarget: 'quest',
     prompt: null,
     events: [],
     cooldown: { whale: 0, fish: 0 },
     saved: null,
     fantasy: null,
+    ...createAdventure(),
   };
   const interactables = buildInteractables();
   game.interactables = interactables;
@@ -155,7 +158,7 @@ export function createGame({ seed = 1 } = {}) {
     game.pose = null;
     game.emit('splash', { small: true });
     if (random() < 0.28) game.message('钓到一条有毒的河豚，已放回海里');
-    else { game.inventory.fish += 1; game.message(`钓到可食鱼！厨房库存：${game.inventory.fish}`); }
+    else { game.inventory.fish += 1; game.stats.fish += 1; game.message(`钓到可食鱼！厨房库存：${game.inventory.fish}`); }
   }
 
   game.startBowling = () => {
@@ -234,6 +237,7 @@ export function createGame({ seed = 1 } = {}) {
     if (game.space !== 'world' || p.mode === 'sub') return false;
     return !inHouse(p.x, p.y, p.z) && !inStructure(p.x, p.y + 0.2, p.z);
   };
+  game.isExposed = isExposed;
   game.isIndoors = () => inHouse(game.player.x, game.player.y, game.player.z);
 
   function look(input) {
@@ -292,7 +296,9 @@ export function createGame({ seed = 1 } = {}) {
     const move = heading(a, dt);
     const run = input.held.has('ShiftLeft') || input.held.has('ShiftRight');
     const wading = p.y < -0.2 && !inStructure(p.x, p.y + 0.2, p.z);
-    const speed = (p.crouch ? SPEED.crouch : run ? SPEED.run : SPEED.walk) * (wading ? 0.65 : 1);
+    // 起步有一小段加速，不再瞬间满速
+    p.push = damp(p.push ?? 0, move === null ? 0 : 1, move === null ? 16 : 11, dt);
+    const speed = (p.crouch ? SPEED.crouch : run ? SPEED.run : SPEED.walk) * (wading ? 0.65 : 1) * (0.35 + 0.65 * p.push);
     const solids = game.solids();
     const bx = p.x, bz = p.z;
     if (move !== null) moveWithCollision(solids, p, Math.sin(move) * speed * dt, Math.cos(move) * speed * dt, p.crouch ? 1.05 : 1.6);
@@ -300,7 +306,9 @@ export function createGame({ seed = 1 } = {}) {
     const moved = Math.hypot(p.x - bx, p.z - bz);
     p.speed = moved / dt;
 
-    if (input.pressed.has('Space') && p.grounded) { p.vy = 4.4; p.grounded = false; game.emit('jump'); }
+    p.jumpWish = input.pressed.has('Space') ? JUMP_BUFFER : Math.max(0, (p.jumpWish ?? 0) - dt);
+    p.airTime = p.grounded ? 0 : (p.airTime ?? 0) + dt;
+    if (p.jumpWish > 0 && (p.grounded || (p.airTime < COYOTE && p.vy <= 0))) { p.vy = 4.4; p.grounded = false; p.jumpWish = 0; p.airTime = COYOTE; game.emit('jump'); }
     const g = groundAt(p.x, p.z, p.y);
     if (!p.grounded || p.y > g + 0.45) {
       p.grounded = false;
@@ -311,7 +319,7 @@ export function createGame({ seed = 1 } = {}) {
 
     if (p.grounded && moved > 0) {
       const before = Math.floor(p.stride / STRIDE);
-      p.stride += moved;
+      p.stride += moved * (run && !p.crouch ? 0.55 : 0.82); // 跑得越快步幅越大
       const after = Math.floor(p.stride / STRIDE);
       if (after !== before) {
         const indoor = inHouse(p.x, p.y, p.z) || inStructure(p.x, p.y + 0.2, p.z);
@@ -455,7 +463,7 @@ export function createGame({ seed = 1 } = {}) {
       label = '正在享用…';
       if (pose.eating <= 0) {
         const item = table.shift();
-        if (item?.kind === 'food') { eatMeal(game.survival); game.message('吃饱了一些（饥饿 -1）'); }
+        if (item?.kind === 'food') { eatMeal(game.survival); game.stats.meals += 1; game.message('吃饱了一些（饥饿 -1）'); }
         else if (item) game.message('喝完了');
       }
     } else if (table?.length) {
@@ -545,6 +553,8 @@ export function createGame({ seed = 1 } = {}) {
     }
     for (const l of LIGHTS) if (l.sensor) game.lights[l.id] = game.space === 'world' && Math.hypot(l.x - p.x, l.y - p.y - 1, l.z - p.z) < 15;
 
+    stepAdventure(game, dt);
+
     if (game.space === 'fantasy') {
       game.fantasy.t -= dt;
       game.prompt = null;
@@ -563,6 +573,7 @@ export function createGame({ seed = 1 } = {}) {
     game.prompt = null;
     if (game.pose) return stepPose(dt, input);
 
+    if (input.pressed.has('KeyF')) throwSnowball(game);
     if (input.pressed.has('KeyG')) toggleFlight();
     if (p.mode === 'walk') walk(dt, input);
     else if (p.mode === 'swim') swim(dt, input);

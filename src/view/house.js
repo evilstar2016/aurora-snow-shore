@@ -366,7 +366,7 @@ export function createHouse(scene) {
   }
 
   // 镜子（实时反射）
-  const mirror = new Reflector(new THREE.PlaneGeometry(1.5, 1.7), { textureWidth: 384, textureHeight: 440, color: 0x9aa4a8 });
+  const mirror = new Reflector(new THREE.PlaneGeometry(1.5, 1.7), { textureWidth: 900, textureHeight: 1020, multisample: 4, color: 0x9aa4a8 });
   mirror.position.set(5.86, FLOOR + 1.55, -19.4);
   mirror.rotation.y = -Math.PI / 2;
   root.add(mirror);

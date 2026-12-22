@@ -106,6 +106,12 @@ export function createAudio() {
     water() { burst(1.4, { freq: 1100, to: 600, gain: 0.18, attack: 0.15 }); },
     flush() { burst(2.2, { freq: 1800, to: 200, gain: 0.3, attack: 0.2 }); },
     page() { burst(0.25, { freq: 3500, type: 'bandpass', q: 1, gain: 0.12 }); },
+    throw() { burst(0.18, { freq: 900, type: 'bandpass', q: 1.5, to: 2600, gain: 0.16 }); },
+    puff() { burst(0.2, { freq: 1500, to: 400, gain: 0.2 }); },
+    smash() { burst(0.45, { freq: 1300, to: 220, gain: 0.5 }); tone(150, 0.2, { to: 60, gain: 0.16 }); },
+    shard(e) { [0, 4, 7, 12].forEach((n, i) => tone(660 * 2 ** ((n + (e.n % 4)) / 12), 0.7, { gain: 0.1, delay: i * 0.08 })); },
+    quest() { [0, 5, 9].forEach((n, i) => tone(523 * 2 ** (n / 12), 0.6, { type: 'triangle', gain: 0.1, delay: i * 0.12 })); },
+    festival() { [0, 4, 7, 11, 14, 19].forEach((n, i) => tone(330 * 2 ** (n / 12), 2.4, { gain: 0.09, attack: 0.2, delay: i * 0.22 })); },
     space() { tone(300, 1.4, { to: 900, gain: 0.1, attack: 0.4 }); },
   };
 

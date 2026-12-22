@@ -10,6 +10,14 @@ button.on { border-color: #7ef0ff; background: rgba(40,110,140,.9); }
 #navbox { left: 10px; top: 10px; width: 200px; }
 #minimap { width: 200px; height: 233px; border-radius: 10px; border: 1px solid rgba(160,205,255,.3); display: block; }
 #compass { width: 100%; margin-top: 6px; text-align: left; font-size: 13px; }
+#quest { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(8,16,32,.62); border-left: 3px solid #ffd76a; }
+#quest small { color: #ffd76a; }
+#quest p { font-size: 13px; line-height: 1.4; }
+#shardbar { display: flex; gap: 3px; margin-top: 6px; }
+#shardbar i { width: 9px; height: 12px; clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%); background: rgba(255,255,255,.18); }
+#shardbar i.f { background: #5dffb8; }
+#questdone { left: 50%; top: 104px; transform: translate(-50%,-10px); padding: 8px 20px; border-radius: 20px; background: rgba(60,48,10,.86); border: 1px solid #ffd76a; color: #ffe9a8; opacity: 0; transition: .35s; pointer-events: none; }
+#questdone.show { opacity: 1; transform: translate(-50%,0); }
 #status { left: 50%; top: 10px; transform: translateX(-50%); background: rgba(8,16,32,.6); padding: 6px 14px; border-radius: 12px; text-align: center; white-space: nowrap; }
 #status .row { display: flex; gap: 8px; align-items: center; }
 .cells { display: flex; gap: 3px; }
@@ -49,6 +57,6 @@ button.on { border-color: #7ef0ff; background: rgba(40,110,140,.9); }
 #start h1 { font-size: 52px; letter-spacing: .3em; text-shadow: 0 0 30px #3affb0; }
 #start .keys { opacity: .65; font-size: 13px; }
 #enter { font-size: 18px; padding: 10px 36px; }
-@media (max-width: 760px) { #navbox, #minimap, #compass { width: 130px; } #minimap { height: 151px; } #status { top: auto; bottom: 18%; } .cells i { width: 9px; } }
+@media (max-width: 760px) { #navbox, #minimap, #compass, #quest { width: 130px; } #minimap { height: 151px; } #status { top: auto; bottom: 18%; } .cells i { width: 9px; } }
 body.driving #prompt { bottom: auto; top: 96px; }
 body.driving #toast { bottom: auto; top: 144px; }

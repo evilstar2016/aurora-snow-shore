@@ -28,10 +28,14 @@ export const BOOKS = [
 ];
 
 export const OUTFIT_OPTIONS = {
-  dress: { name: '裙装', items: [['none', '不穿'], ['plaid', '格纹短裙'], ['long', '雪白长裙'], ['navy', '藏蓝百褶裙']] },
-  top: { name: '上衣', items: [['sweater', '雾紫毛衣'], ['shirt', '蓝色衬衣'], ['turtle', '酒红高领']] },
-  coat: { name: '外套', items: [['none', '不穿'], ['red', '红色毛呢'], ['white', '白色羽绒'], ['green', '松绿斗篷']] },
-  legs: { name: '裤袜', items: [['black', '黑色裤袜'], ['white', '白色裤袜'], ['jeans', '牛仔长裤']] },
-  shoes: { name: '鞋', items: [['boots', '棕色雪靴'], ['white', '白色短靴'], ['red', '红色皮鞋']] },
+  coat: { name: '羽织', items: [['cocoa', '原色深棕'], ['crimson', '绯红'], ['indigo', '藏青'], ['pine', '松绿'], ['snow', '雪白'], ['plum', '暮紫']] },
+  kimono: { name: '和服', items: [['sakura', '原色樱粉'], ['aurora', '极光青'], ['wisteria', '藤紫'], ['sun', '暖阳橙'], ['ice', '冰蓝'], ['ruby', '山茶红']] },
+  hair: { name: '发梢', items: [['flame', '原色焰橙'], ['frost', '霜蓝'], ['jade', '极光绿'], ['rose', '玫瑰'], ['violet', '紫罗兰']] },
 };
-export const defaultOutfit = () => ({ dress: 'plaid', top: 'sweater', coat: 'red', legs: 'black', shoes: 'boots' });
+/** 换色目标；没有列出的选项使用模型原色。 */
+export const TINTS = {
+  coat: { crimson: 0x7a1c22, indigo: 0x1f3160, pine: 0x1d4a38, snow: 0xb9c2d0, plum: 0x4a2a5c },
+  kimono: { aurora: 0x4fc4a8, wisteria: 0x9a7bd0, sun: 0xf09a48, ice: 0x74b4e4, ruby: 0xc23a48 },
+  hair: { frost: 0x4aa8f0, jade: 0x36d08a, rose: 0xf0508a, violet: 0x9a5cf0 },
+};
+export const defaultOutfit = () => ({ coat: 'cocoa', kimono: 'sakura', hair: 'flame' });
