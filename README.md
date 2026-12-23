@@ -1,7 +1,7 @@
 # 极光雪岸 Aurora Snow Shore
 
 一个可以在浏览器里闲逛的 3D 世界：雪夜极光、暖灯木屋、海底玻璃套间、潜艇，还有一头能游进去的鲸鱼。
-Three.js + JavaScript + Web Audio。主角是绑骨模型，其余场景、纹样、电视短片和声音由代码生成。
+Three.js + JavaScript + Web Audio。主角和动物是 3D 模型，其余场景、纹样、电视短片和声音由代码生成。
 
 **在线试玩：** https://evilstar2016.github.io/aurora-snow-shore/
 
@@ -81,9 +81,12 @@ src/core/    规则与状态，不依赖 DOM 和 Three.js
   survival / navigation / ocean / cat / sub / whale-space / camera …
 src/view/    Three.js 渲染：环境、木屋、玻璃套间、角色、动物、鲸腹
   character.js     主角：骨骼姿势、步态、头发衣摆弹簧、眨眼、换色、化妆
+  creatures.js     动物模型：海洋生物实例化与着色器游动、橘猫骨骼姿势
   gaits.js         走 / 跑 / 游的步态曲线
   environment.js / effects.js  天空、雪地、海、松林、远山 / 碎片、雪球、粒子
 public/models/hero.glb  主角模型（约 3 MB，10 万面）
+public/models/sea.glb   海洋生物模型（9 种，约 0.9 MB）
+public/models/cat.glb   橘猫模型（绑骨，约 0.3 MB）
 src/audio/   Web Audio 合成与混音规则
 src/ui/      HUD、面板、小地图
 ```
@@ -92,8 +95,9 @@ src/ui/      HUD、面板、小地图
 
 ## 素材与许可
 
-- 场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
+- 除主角和动物模型外，场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
 - **主角模型 `public/models/hero.glb` 不在 MIT 许可范围内。** 它由 Tripo Studio 生成，步态曲线也取自 Tripo 的动作。形象是《鬼灭之刃》的祢豆子，版权归原权利人所有，仅供个人体验；公开发布或分发前，请换成你有权使用的角色。
+- **动物模型 `public/models/sea.glb`、`cat.glb` 不在 MIT 许可范围内。** 它们改自 Sketchfab 上的公开模型，许可为 CC BY 4.0，公开发布或分发时必须保留署名，作者与链接见 [`public/models/CREDITS.md`](public/models/CREDITS.md)。
 - 第三方库：[three.js](https://github.com/mrdoob/three.js) 0.187.0（MIT）。构建与测试工具：[Vite](https://github.com/vitejs/vite)（MIT）、[playwright-core](https://github.com/microsoft/playwright)（Apache-2.0）。
 - 其余内容以 MIT 许可发布，见 `LICENSE`。
 

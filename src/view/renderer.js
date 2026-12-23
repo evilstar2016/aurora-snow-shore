@@ -13,13 +13,14 @@ import { createEffects } from './effects.js';
 import { createHouse } from './house.js';
 import { createGlass, createSubmarine } from './glass.js';
 import { createCharacter } from './character.js';
-import { createOceanView, createCatView } from './animals.js';
+import { createOceanView } from './animals.js';
+import { createCatRig } from './creatures.js';
 import { createWhaleInterior, createFantasy } from './whale.js';
 
 export const MAX_POINT_LIGHTS = 7;
 const SHADOW = 24; // 月光投影覆盖半径（米）
 
-export function createView(canvas, game, hero) {
+export function createView(canvas, game, hero, creatures) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -64,8 +65,8 @@ export function createView(canvas, game, hero) {
   const glass = createGlass(scene);
   const sub = createSubmarine(scene);
   const girl = createCharacter(scene, hero);
-  const ocean = createOceanView(scene, game.ocean);
-  const cat = createCatView(scene);
+  const ocean = createOceanView(scene, game.ocean, creatures.sea);
+  const cat = createCatRig(scene, creatures.cat);
   const fx = createEffects(scene, game);
   const whale = createWhaleInterior();
   const fantasy = createFantasy();

@@ -7,16 +7,20 @@ import { createAudio } from './audio/audio.js';
 import { createHud } from './ui/hud.js';
 import { createPanels } from './ui/panels.js';
 import { loadHero } from './view/character.js';
+import { loadCreatures } from './view/creatures.js';
 import { createNav } from './ui/minimap.js';
 
 const canvas = document.getElementById('view');
 const game = createGame({ seed: (Date.now() % 100000) + 1 });
 const enter = document.getElementById('enter');
-const hero = await loadHero((k) => { enter.textContent = `正在载入 ${Math.round(k * 100)}%`; }).catch((e) => {
-  enter.textContent = '角色载入失败，请刷新页面重试';
+const [hero, creatures] = await Promise.all([
+  loadHero((k) => { enter.textContent = `正在载入 ${Math.round(k * 100)}%`; }),
+  loadCreatures(),
+]).catch((e) => {
+  enter.textContent = '模型载入失败，请刷新页面重试';
   throw e;
 });
-const view = createView(canvas, game, hero);
+const view = createView(canvas, game, hero, creatures);
 enter.textContent = '点击进入';
 enter.disabled = false;
 view.raycaster = new THREE.Raycaster();
