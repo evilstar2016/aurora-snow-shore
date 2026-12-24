@@ -8,6 +8,7 @@ import { terrainHeight } from '../core/terrain.js';
 import { rng, damp } from '../core/math.js';
 import { geo, mat, glow, mesh, box, group, noiseTexture } from './kit.js';
 import { tub } from './house.js';
+import { merge } from './batch.js';
 
 const SPEED = { door: 7.67, flap: 11.9, gate: 3.71 }; // 门、小门、潜艇舱门开合的快慢（每秒）
 
@@ -171,6 +172,13 @@ export function createGlass(scene) {
     arrows.push(arrow);
   }
   mesh(beacon, geo.torus(3.4, 0.12), beam, 0, 2.2, 0).rotation.x = Math.PI / 2;
+
+  // 门和舱门各自合并后挂在自己的转轴上，其余按通道、套间、潜艇舱分区合并
+  const moving = group(null);
+  for (const p of [flapPivot, doorPivot, hatchPivot, ...gates.map((x) => x.p)]) { merge(p); moving.add(p); }
+  hole.removeFromParent();
+  merge(root, ({ y, z }) => (z < SUITE.z0 - 0.2 ? `通道${Math.floor(z / 28)}` : y > SUITE.y - 0.15 ? '套间' : '潜艇舱'));
+  root.add(moving, hole);
 
   const setFrosted = (on) => {
     glass.opacity = on ? 0.68 : 0.09;

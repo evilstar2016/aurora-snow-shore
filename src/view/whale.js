@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as W from '../core/whale-space.js';
 import { rng } from '../core/math.js';
 import { geo, mat, glow, mesh, group, noiseTexture, dotTexture } from './kit.js';
+import { merge } from './batch.js';
 
 function particles(scene, n, spread, color, size, center = [0, 0, 0], seed = 2) {
   const r = rng(seed), p = new Float32Array(n * 3);
@@ -112,24 +113,25 @@ export function createWhaleInterior() {
     bumps.count = used;
     scene.add(bumps);
   }
+  const still = group(scene); // 不会动的组织，最后合并
   // 胃：褶皱与胃液光点
   for (const id of ['fore', 'main']) {
     const c = W.chamber(id);
     for (let i = 0; i < 5; i++) {
       const y = -c.r * 0.55 - i * 0.12;
-      const t = mesh(scene, geo.torus(c.r * (0.45 + i * 0.07), 0.35), mat(c.color, { emissive: c.color, emissiveIntensity: 0.18 }), c.c.x, c.c.y + y, c.c.z + (i - 2) * 0.9);
+      const t = mesh(still, geo.torus(c.r * (0.45 + i * 0.07), 0.35), mat(c.color, { emissive: c.color, emissiveIntensity: 0.18 }), c.c.x, c.c.y + y, c.c.z + (i - 2) * 0.9);
       t.rotation.x = Math.PI / 2 + (r() - 0.5) * 0.25;
     }
   }
   // 肠道环状皱襞
   for (const id of ['gut1', 'gut2', 'gut3', 'gut4']) {
     const c = W.chamber(id);
-    for (const k of [-0.5, 0.5]) mesh(scene, geo.torus(c.r * 0.82, 0.3), mat(0xe8b078, { emissive: 0x8a5030, emissiveIntensity: 0.4 }), c.c.x, c.c.y, c.c.z + k * c.r).rotation.z = r();
+    for (const k of [-0.5, 0.5]) mesh(still, geo.torus(c.r * 0.82, 0.3), mat(0xe8b078, { emissive: 0x8a5030, emissiveIntensity: 0.4 }), c.c.x, c.c.y, c.c.z + k * c.r).rotation.z = r();
   }
   // 牙齿状的鲸须在嘴边
   for (let i = -6; i <= 6; i++) {
     for (const [y, rot] of [[3.6, Math.PI], [-3.6, 0]]) {
-      const t = mesh(scene, geo.cone(0.28, 2.2, 6), mat(0xf4ecd8, { emissive: 0x605848 }), i * 0.55, y, 3.7 - Math.abs(i) * 0.12);
+      const t = mesh(still, geo.cone(0.28, 2.2, 6), mat(0xf4ecd8, { emissive: 0x605848 }), i * 0.55, y, 3.7 - Math.abs(i) * 0.12);
       t.rotation.z = rot;
     }
   }
@@ -181,6 +183,8 @@ export function createWhaleInterior() {
     }
     return g;
   });
+  merge(still, ({ z }) => Math.floor(z / 30));
+  for (const g of [heart, ...lungs]) merge(g);
   const motes = particles(scene, 1600, [56, 34, 100], 0xffd8c8, 0.14, [0, 0, -40]);
 
   const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 200);

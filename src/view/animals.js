@@ -4,6 +4,7 @@ import { terrainHeight, coastZ } from '../core/terrain.js';
 import { rng } from '../core/math.js';
 import { geo, mat, mesh, group, dotTexture } from './kit.js';
 import { createSwarm } from './creatures.js';
+import { merge } from './batch.js';
 
 function reef(scene) {
   const r = rng(41);
@@ -22,6 +23,7 @@ function reef(scene) {
   };
   for (const [cx, cz] of CORAL_CENTERS) for (let i = 0; i < 26; i++) place(cx + (r() - 0.5) * 12, cz + (r() - 0.5) * 12);
   for (let i = 0; i < 120; i++) place(-80 + r() * 160, 40 + r() * 100);
+  merge(g, ({ x, z }) => `${Math.floor(x / 45)},${Math.floor(z / 45)}`); // 分块合并，视野外的整块不画
   // 海草
   const weed = new THREE.InstancedMesh(geo.cone(0.09, 1.6, 4), mat(0x2f7a4f), 300);
   const o = new THREE.Object3D();

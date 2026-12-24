@@ -3,6 +3,7 @@ import { terrainHeight, coastZ, fishingSpot } from '../core/terrain.js';
 import { TREES, HOUSE } from '../core/layout.js';
 import { rng } from '../core/math.js';
 import { geo, mat, mesh, box, group, dotTexture, glow, canvasTexture } from './kit.js';
+import { markShadows, merge } from './batch.js';
 
 const SNOW_COUNT = 1800;
 const PRINTS = 260;
@@ -298,13 +299,13 @@ export function createEnvironment(scene) {
   mesh(pier, geo.sphere(0.07), glow(0x8dff9a, 0.8), 1, 2.1, -1);
 
   // 海岸礁石
-  const rockMat = mat(0x45505f, { flatShading: true });
+  const rockMat = mat(0x45505f, { flatShading: true }), rocks = group(root);
   for (let i = 0; i < 70; i++) {
     const x = -95 + r() * 190;
     if (Math.abs(x - fs.x) < 4 || (x > -28 && x < -18)) continue;
     const z = coastZ(x) + (r() - 0.35) * 3;
     const s = 0.2 + r() * 0.8;
-    const rock = mesh(root, new THREE.DodecahedronGeometry(1, 0), rockMat, x, terrainHeight(x, z), z);
+    const rock = mesh(rocks, new THREE.DodecahedronGeometry(1, 0), rockMat, x, terrainHeight(x, z), z);
     rock.scale.set(s, s * 0.6, s);
     rock.rotation.set(r(), r(), r());
   }
@@ -329,6 +330,10 @@ export function createEnvironment(scene) {
   root.add(prints);
   let printIndex = 0;
   const o = new THREE.Object3D();
+
+  markShadows(root);
+  merge(pier);
+  merge(rocks, ({ x }) => Math.floor(x / 50));
 
   return {
     root, land,

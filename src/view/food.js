@@ -1,5 +1,6 @@
 import { geo, mat, mesh, group, glow } from './kit.js';
 import { DRINKS } from '../core/data.js';
+import { merge } from './batch.js';
 
 const scatter = (g, n, r, fn) => {
   for (let i = 0; i < n; i++) {
@@ -84,5 +85,5 @@ export function makeServing(item) {
   } else if (item.id === 'treat') mesh(g, geo.box(0.045, 0.02, 0.19), mat(0xf08a4a), 0, 0.02);
   else if (item.id === 'ball') mesh(g, geo.sphere(0.07), mat(0xe8486a), 0, 0.07);
   else { bowl(g, 0x4a7dc0, 0x8a5a2c); }
-  return g;
+  return merge(g);
 }

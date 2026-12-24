@@ -10,6 +10,7 @@ import { rng, damp } from '../core/math.js';
 import { geo, mat, glow, mesh, box, group, noiseTexture, dotTexture } from './kit.js';
 import { makeServing } from './food.js';
 import { SHOWS } from './shows.js';
+import { markShadows, merge } from './batch.js';
 
 const textured = (base, vary, repeat, streak, extra = {}) =>
   new THREE.MeshStandardMaterial({ map: noiseTexture(base, vary, 128, repeat, streak), roughness: 0.85, ...extra });
@@ -175,8 +176,8 @@ export function tub(g, w, d, m, water = 0xa8dcec) {
   for (let i = 0; i < 260; i++) mesh(g, geo.sphere(0.07, 8, 6), foam, (r() - 0.5) * (w - 0.35), 0.54 + r() * 0.04, (r() - 0.5) * (d - 0.35)).scale.set(0.6 + r() * 0.8, 0.45 + r() * 0.4, 0.6 + r() * 0.8);
 }
 
-function fireplace(root) {
-  const g = group(root, 5.55, FLOOR, -6.2);
+function fireplace(root, still) {
+  const g = group(still, 5.55, FLOOR, -6.2), fire = group(root, 5.55, FLOOR, -6.2);
   const stone = textured('#6d6a68', ['#8a8683', '#4f4c4b', '#9a928a'], 2);
   for (const z of [-0.95, 0.95]) box(g, 0.8, 1.2, 0.45, stone, 0, 0.6, z);
   box(g, 0.95, 0.22, 2.55, stone, -0.05, 1.31, 0);
@@ -190,10 +191,10 @@ function fireplace(root) {
   }
   const embers = [];
   const r = rng(12);
-  for (let i = 0; i < 22; i++) embers.push(mesh(g, geo.sphere(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff5a12 }), (r() - 0.5) * 0.45, 0.1, (r() - 0.5) * 0.9));
+  for (let i = 0; i < 22; i++) embers.push(mesh(fire, geo.sphere(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff5a12 }), (r() - 0.5) * 0.45, 0.1, (r() - 0.5) * 0.9));
   const flames = [];
   for (let i = 0; i < 9; i++) {
-    const f = mesh(g, geo.cone(0.13, 0.55, 7), new THREE.MeshBasicMaterial({ color: [0xff4a0a, 0xff8c14, 0xffd24a][i % 3], transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }), (r() - 0.5) * 0.25, 0.45, -0.34 + (i % 5) * 0.17);
+    const f = mesh(fire, geo.cone(0.13, 0.55, 7), new THREE.MeshBasicMaterial({ color: [0xff4a0a, 0xff8c14, 0xffd24a][i % 3], transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }), (r() - 0.5) * 0.25, 0.45, -0.34 + (i % 5) * 0.17);
     f.scale.setScalar(i % 3 === 2 ? 0.6 : 1);
     flames.push(f);
   }
@@ -334,16 +335,21 @@ function shell(root) {
 
 const DOOR = 9.75; // 开关门的快慢（每秒），约 0.24 秒走完九成
 
+/** 按房间分区合并，阁楼单独一区。 */
+const roomAt = ({ x, y, z }) => (y > ATTIC_Y - 0.3 ? 'attic' : ROOMS.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)?.id ?? '');
+
 export function createHouse(scene) {
   const root = group(scene);
-  const exterior = shell(root);
+  const still = group(root); // 不会动的零件，最后合并
+  const exterior = shell(still);
+  root.add(exterior); // 相机进屋时要单独隐藏
 
   for (const o of FURNITURE) {
-    const g = group(root, o.x, o.y, o.z);
+    const g = group(still, o.x, o.y, o.z);
     g.name = o.type;
     BUILD[o.type](g, o);
   }
-  const updateFire = fireplace(root);
+  const updateFire = fireplace(root, still);
   const updateSmoke = chimneySmoke(root);
 
   // 门（绕门轴旋转）
@@ -356,14 +362,14 @@ export function createHouse(scene) {
 
   // 开关
   const switches = SWITCHES.map((s) => {
-    box(root, 0.16, 0.24, 0.05, mat(0xf2f2ee), s.x, s.y, s.z);
+    box(still, 0.16, 0.24, 0.05, mat(0xf2f2ee), s.x, s.y, s.z);
     return { id: s.id, led: mesh(root, geo.sphere(0.025), new THREE.MeshBasicMaterial({ color: 0x66ff88 }), s.x, s.y + 0.06, s.z + 0.04) };
   });
   // 吊灯灯罩
   const lampMats = {};
   for (const [id, x, z] of [['living', -2, -9], ['master', -13, -9], ['guest', -4.5, -21.5], ['dining', 10.4, -9], ['kitchen', 10, -20], ['bath', 2.5, -21.5], ['play', -13, -20]]) {
     lampMats[id] = new THREE.MeshStandardMaterial({ color: 0xffe0b0, emissive: 0xffc880, emissiveIntensity: 1 });
-    box(root, 0.02, 0.4, 0.02, dark(), x, FLOOR + WALL_H - 0.18, z);
+    box(still, 0.02, 0.4, 0.02, dark(), x, FLOOR + WALL_H - 0.18, z);
     mesh(root, geo.cyl(0.16, 0.3, 0.22, 16, true), lampMats[id], x, FLOOR + WALL_H - 0.45, z);
   }
 
@@ -372,7 +378,7 @@ export function createHouse(scene) {
   mirror.position.set(5.86, FLOOR + 1.55, -19.4);
   mirror.rotation.y = -Math.PI / 2;
   root.add(mirror);
-  box(root, 0.05, 1.82, 1.62, mat(0xd8b060, { metalness: 0.7, roughness: 0.3 }), 5.91, FLOOR + 1.55, -19.4);
+  box(still, 0.05, 1.82, 1.62, mat(0xd8b060, { metalness: 0.7, roughness: 0.3 }), 5.91, FLOOR + 1.55, -19.4);
 
   // 滚球
   const ball = mesh(root, geo.sphere(0.13), mat(0x2b3fa0, { roughness: 0.15, metalness: 0.3 }), 0, FLOOR + 0.19, 0);
@@ -459,6 +465,11 @@ export function createHouse(scene) {
   const pile = group(scene);
   [0x9a2f3a, 0xe9dcc4, 0x6b4a6a].forEach((c, i) => box(pile, 0.5 - i * 0.06, 0.09, 0.4 - i * 0.04, mat(c, { roughness: 1 }), i * 0.02, 0.05 + i * 0.09, 0));
   pile.visible = false;
+
+  markShadows(root);
+  merge(still, roomAt);
+  for (const g of [exterior, frontPivot, secretPivot]) merge(g);
+  pins.forEach((p) => merge(p));
 
   return {
     root, mirror,

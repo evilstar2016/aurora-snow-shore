@@ -79,15 +79,6 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, meanwhi
   const fantasy = createFantasy();
   let cat = null; // 动物模型可能在进入之后才到，见 addCreatures
 
-  // 木屋与栈台中够大的部件参与投影，小摆件不参与以节省开销
-  for (const part of [house.root, env.root]) part.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o.material.transparent || !o.material.isMeshStandardMaterial) return;
-    o.geometry.computeBoundingSphere();
-    const size = o.geometry.boundingSphere.radius * Math.max(...o.scale.toArray());
-    if (size > 0.45 && size < 30) o.castShadow = true;
-    if (size < 30) o.receiveShadow = true;
-  });
-
   const post = createPost(renderer);
   // 画质自适应：持续低于 40 帧时先关泛光，再降分辨率
   let quality = 2, slow = 0;
