@@ -4,10 +4,9 @@ import { inHouse, inStructure } from '../core/collision.js';
 import { cameraPose } from '../core/camera.js';
 import { coastZ } from '../core/terrain.js';
 import { damp, dist3d } from '../core/math.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import './lighting.js';
+import { createPost } from './post.js';
+import { createWarmer, breathe } from './warm.js';
 import { createEnvironment, MOON_DIR } from './environment.js';
 import { createEffects } from './effects.js';
 import { createHouse } from './house.js';
@@ -20,7 +19,11 @@ import { createWhaleInterior, createFantasy } from './whale.js';
 export const MAX_POINT_LIGHTS = 7;
 const SHADOW = 24; // 月光投影覆盖半径（米）
 
-export function createView(canvas, game, hero, creatures) {
+/**
+ * 分段搭建，段间让出主线程。heroLoad、creatureLoad 是模型的载入承诺：等主角的同时先搭好并编译其余场景，不等动物。
+ * meanwhile 在着色器提交之后调用，适合放会占住主线程的其他准备工作：这时显卡进程正忙着编译，主线程本来就闲着。
+ */
+export async function createView(canvas, game, { heroLoad, creatureLoad, meanwhile }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -60,19 +63,22 @@ export function createView(canvas, game, hero, creatures) {
     return l;
   });
 
+  await breathe();
   const env = createEnvironment(scene);
+  await breathe();
   const house = createHouse(scene);
+  await breathe();
   const glass = createGlass(scene);
   const sub = createSubmarine(scene);
-  const girl = createCharacter(scene, hero);
-  const ocean = createOceanView(scene, game.ocean, creatures.sea);
-  const cat = createCatRig(scene, creatures.cat);
+  await breathe();
+  const ocean = createOceanView(scene, game.ocean);
   const fx = createEffects(scene, game);
+  await breathe();
   const whale = createWhaleInterior();
+  await breathe();
   const fantasy = createFantasy();
+  let cat = null; // 动物模型可能在进入之后才到，见 addCreatures
 
-  const mirrorRender = house.mirror.onBeforeRender;
-  house.mirror.onBeforeRender = (...args) => girl.withHead(() => mirrorRender.apply(house.mirror, args));
   // 木屋与栈台中够大的部件参与投影，小摆件不参与以节省开销
   for (const part of [house.root, env.root]) part.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.material.transparent || !o.material.isMeshStandardMaterial) return;
@@ -82,12 +88,7 @@ export function createView(canvas, game, hero, creatures) {
     if (size < 30) o.receiveShadow = true;
   });
 
-  // 泛光：只有灯、火、极光、冰晶这类真正亮的东西会发光
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.38, 0.6, 0.82);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const post = createPost(renderer);
   // 画质自适应：持续低于 40 帧时先关泛光，再降分辨率
   let quality = 2, slow = 0;
   const watchSpeed = (dt) => {
@@ -105,12 +106,33 @@ export function createView(canvas, game, hero, creatures) {
     if (w === width && h === height) return;
     width = w; height = h;
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(w, h);
+    post.setSize(renderer.domElement.width, renderer.domElement.height);
     for (const c of [camera, whale.camera, fantasy.camera]) { c.aspect = w / h; c.updateProjectionMatrix(); }
   }
   window.addEventListener('resize', resize);
   resize();
+
+  // 预热：趁主角模型还在下载，先编译其余场景
+  const warmer = createWarmer(renderer);
+  await breathe();
+  await warmer.programs([scene], camera, scene, post.target);
+  glass.setFrosted(true); // 从海里看时的磨砂玻璃是另一个程序
+  await warmer.programs([glass.root], camera, scene, post.target);
+  glass.setFrosted(false);
+  for (const s of [whale, fantasy]) await warmer.programs([s.scene], s.camera, s.scene);
+  for (const [quad, target] of post.proxies) await warmer.programs([quad], camera, quad, target);
+  meanwhile();
+  let arrived = false;
+  const populated = creatureLoad.then((models) => { arrived = true; return addCreatures(models); });
+
+  const girl = createCharacter(scene, await heroLoad);
+  const mirrorRender = house.mirror.onBeforeRender;
+  house.mirror.onBeforeRender = (...args) => girl.withHead(() => mirrorRender.apply(house.mirror, args));
+  await breathe();
+  await warmer.programs([girl.root], camera, scene, post.target);
+  warmer.shadows([scene], camera, scene, post.target);
+  await warmer.textures([scene, whale.scene, fantasy.scene]);
+  await warmer.ready();
 
   const smoothPos = new THREE.Vector3(), smoothLook = new THREE.Vector3();
   let snap = true;
@@ -157,6 +179,22 @@ export function createView(canvas, game, hero, creatures) {
     });
   }
 
+  /** 动物先在场景外搭好、编译好，再放进来，不卡画面。 */
+  async function addCreatures({ sea: seaModel, cat: catModel }) {
+    const holder = new THREE.Group();
+    const swarms = [];
+    for (const kind of ocean.kinds) { swarms.push(ocean.createSwarm(holder, seaModel, kind)); await warmer.pause(); }
+    const rig = createCatRig(holder, catModel);
+    await warmer.pause();
+    await warmer.programs([holder], camera, scene, post.target);
+    warmer.shadows([holder], camera, scene, post.target);
+    await warmer.textures([holder]);
+    await warmer.ready();
+    scene.add(holder);
+    ocean.populate(swarms);
+    cat = rig;
+  }
+
   const water = new THREE.Color(0x0a3a52), deep = new THREE.Color(0x041824), air = new THREE.Color().setRGB(0.012, 0.028, 0.062);
   const cold = new THREE.Color(0x7fd8c8), warm = new THREE.Color(0xffb070), sea = new THREE.Color(0x58b8d8);
   let festival = 0;
@@ -166,6 +204,12 @@ export function createView(canvas, game, hero, creatures) {
     renderer, scene, camera, env, girl, ocean, whale, fx,
     get quality() { return quality; },
     snapCamera() { snap = true; },
+    /** 等显卡画完已提交的画面。 */
+    drawn: () => warmer.drawn(),
+    populated,
+    /** 动物模型是否已经下载好（可能还在预热）。 */
+    get arrived() { return arrived; },
+    goLive: warmer.goLive,
     get underwater() { return underwater; },
     activeCamera: () => (game.space === 'whale' ? whale.camera : game.space === 'fantasy' ? fantasy.camera : camera),
     update(t, dt) {
@@ -212,11 +256,13 @@ export function createView(canvas, game, hero, creatures) {
       env.land.visible = !(dry && c.z < coastZ(c.x) && c.y < FLOOR - 0.2);
       env.update(dt, t, camera, { indoors: inCabin || dry, underwater: submerged });
       house.root.visible = !submerged || dry;
-      house.update(t, game, camera);
-      glass.update(t, game, camera);
+      house.update(t, dt, game, camera);
+      glass.update(t, dt, game, camera);
       sub.update(t, dt, game);
-      cat.update(t, dt, game.cat);
-      cat.g.visible = c.y > 0;
+      if (cat) {
+        cat.update(t, dt, game.cat);
+        cat.g.visible = c.y > 0;
+      }
       ocean.update(t, dt, camera);
       fx.update(t, dt, camera, girl);
       festival = damp(festival, game.festival > 0 ? 1 : 0, 0.8, dt);
@@ -226,7 +272,7 @@ export function createView(canvas, game, hero, creatures) {
       girl.setLighting(wet ? sea : room ? warm : cold, wet ? 0.2 : room ? 0.08 : 0.14 + festival * 0.12, room ? 0.08 : 0.32);
       placeMoon(game.player);
       renderer.shadowMap.needsUpdate = moon.intensity > 0.02;
-      if (quality === 2) composer.render(); else renderer.render(scene, camera);
+      post.render(scene, camera, quality === 2);
     },
   };
 }

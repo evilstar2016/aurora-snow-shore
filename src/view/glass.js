@@ -5,9 +5,11 @@ import {
 } from '../core/layout.js';
 import { wallSegments } from '../core/collision.js';
 import { terrainHeight } from '../core/terrain.js';
-import { rng } from '../core/math.js';
+import { rng, damp } from '../core/math.js';
 import { geo, mat, glow, mesh, box, group, noiseTexture } from './kit.js';
 import { tub } from './house.js';
+
+const SPEED = { door: 7.67, flap: 11.9, gate: 3.71 }; // 门、小门、潜艇舱门开合的快慢（每秒）
 
 export function createGlass(scene) {
   const root = group(scene);
@@ -170,24 +172,27 @@ export function createGlass(scene) {
   }
   mesh(beacon, geo.torus(3.4, 0.12), beam, 0, 2.2, 0).rotation.x = Math.PI / 2;
 
+  const setFrosted = (on) => {
+    glass.opacity = on ? 0.68 : 0.09;
+    glass.metalness = on ? 0.1 : 0.5;
+    glass.roughness = on ? 0.9 : 0.04;
+    if (!!glass.map !== on) { glass.map = on ? frost : null; glass.needsUpdate = true; }
+  };
+
   return {
-    root,
-    update(t, game, camera) {
+    root, setFrosted,
+    update(t, dt, game, camera) {
       const c = camera.position;
       const inside = (c.x > SUITE.x0 && c.x < SUITE.x1 && c.z > SUITE.z0 && c.z < SUITE.z1 && c.y > BAY.y && c.y < SUITE.y + SUITE.h)
         || (c.x > TUNNEL.x0 - 0.3 && c.x < VESTIBULE.x1 && c.z > -26 && c.z <= SUITE.z0 + 0.3 && c.y > tunnelY(c.z) - 1 && c.y < tunnelY(c.z) + 4)
         || (c.x > BAY.x0 && c.x < BAY.x1 && c.z > BAY.z0 && c.z < BAY.z1 && c.y > BAY.y - 0.5 && c.y < SUITE.y);
-      const frosted = !inside && c.y < 0;
-      glass.opacity = frosted ? 0.68 : 0.09;
-      glass.metalness = frosted ? 0.1 : 0.5;
-      glass.roughness = frosted ? 0.9 : 0.04;
-      if (!!glass.map !== frosted) { glass.map = frosted ? frost : null; glass.needsUpdate = true; }
-      doorPivot.rotation.y += ((game.doors.glass ? 1.6 : 0) - doorPivot.rotation.y) * 0.12;
-      flapPivot.rotation.x += ((game.doors.flap ? 1.5 : 0) - flapPivot.rotation.x) * 0.18;
-      hatchPivot.rotation.z += ((game.doors.hatch ? 1.9 : 0) - hatchPivot.rotation.z) * 0.12;
+      setFrosted(!inside && c.y < 0);
+      doorPivot.rotation.y = damp(doorPivot.rotation.y, game.doors.glass ? 1.6 : 0, SPEED.door, dt);
+      flapPivot.rotation.x = damp(flapPivot.rotation.x, game.doors.flap ? 1.5 : 0, SPEED.flap, dt);
+      hatchPivot.rotation.z = damp(hatchPivot.rotation.z, game.doors.hatch ? 1.9 : 0, SPEED.door, dt);
       hole.visible = game.doors.hatch;
       const open = game.pose?.kind === 'drive';
-      for (const g of gates) g.p.rotation.z += ((open ? g.s * 1.45 : 0) - g.p.rotation.z) * 0.06;
+      for (const g of gates) g.p.rotation.z = damp(g.p.rotation.z, open ? g.s * 1.45 : 0, SPEED.gate, dt);
       beacon.visible = c.y < 0;
       arrows.forEach((a, i) => { const k = 8.5 - ((t * 2) % 3); const ang = (i * Math.PI) / 2; a.position.set(Math.sin(ang) * k, 2, Math.cos(ang) * k); });
     },

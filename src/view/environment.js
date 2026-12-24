@@ -41,12 +41,13 @@ const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n
 function sky(shared) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: shared,
-    vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    // 深度固定在最远处并最后绘制：被地面和房屋挡住的像素不用算极光
+    vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position,1.0)).xyww; }`,
     fragmentShader: `uniform vec3 moonDir; varying vec3 d; ${SKY}
       void main(){ gl_FragColor = vec4(skyColor(normalize(d), 1.0), 1.0); ${OUT} }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), material);
-  dome.renderOrder = -2;
+  dome.renderOrder = 1000;
   return dome;
 }
 
@@ -121,6 +122,7 @@ function terrain() {
   };
   const land = new THREE.Mesh(g, m);
   land.receiveShadow = true;
+  land.renderOrder = 900; // 雪面着色最贵，排在房屋和树之后画，被挡住的部分不用算
   return land;
 }
 

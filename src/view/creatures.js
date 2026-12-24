@@ -6,7 +6,7 @@ import { damp } from '../core/math.js';
 
 export async function loadCreatures() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [sea, cat] = await Promise.all(['models/sea.glb', 'models/cat.glb'].map((f) => loader.loadAsync(f)));
+  const [sea, cat] = await Promise.all(['sea.glb', 'cat.glb'].map((f) => loader.loadAsync(__MODELS__[f])));
   return { sea, cat };
 }
 
@@ -84,6 +84,7 @@ export function createSwarm(parent, sea, kind, max) {
   inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   inst.frustumCulled = false;
   inst.name = `swarm-${kind}`;
+  if (kind === 'jelly') inst.setColorAt(0, JELLY[0]); // 先建好颜色属性，否则第一只水母出现时要重新编译
   parent.add(inst);
   const phases = new WeakMap(), tints = new WeakMap(), o = new THREE.Object3D();
   o.rotation.order = 'YXZ';

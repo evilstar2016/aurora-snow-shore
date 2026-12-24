@@ -38,13 +38,14 @@ function reef(scene) {
   return g;
 }
 
-export function createOceanView(scene, ocean, sea) {
+export function createOceanView(scene, ocean) {
   const root = group(scene);
   const reefGroup = reef(root);
   const counts = {};
   for (const c of ocean.creatures) counts[c.kind] = (counts[c.kind] ?? 0) + 1;
-  const swarms = Object.fromEntries(Object.entries(counts).map(([kind, n]) => [kind, createSwarm(root, sea, kind, n)]));
-  const whale = createSwarm(root, sea, 'whale', 1);
+  counts.whale = 1;
+  // 动物模型载入之前是空的，海里只有礁石和海草
+  let swarms = {};
 
   // 喷水
   const N = 260;
@@ -68,6 +69,9 @@ export function createOceanView(scene, ocean, sea) {
 
   return {
     root,
+    kinds: Object.keys(counts),
+    createSwarm: (parent, sea, kind) => [kind, createSwarm(parent, sea, kind, counts[kind])],
+    populate(entries) { swarms = Object.fromEntries(entries); },
     burst(x, y, z, strength = 1) {
       splash.visible = true;
       life = 2.6;
@@ -91,11 +95,9 @@ export function createOceanView(scene, ocean, sea) {
           yaw: c.yaw + (crab ? Math.PI / 2 : 0), lift: crab ? 0.467 - 0.2 / (c.size * 1.1) : 0,
         });
       }
-      for (const w of Object.values(swarms)) w.end();
       const w = ocean.whale;
-      whale.begin();
-      if (Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 130) whale.add(w, dt, { pitch: w.pitch, yaw: w.yaw });
-      whale.end();
+      if (Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 130) swarms.whale?.add(w, dt, { pitch: w.pitch, yaw: w.yaw });
+      for (const s of Object.values(swarms)) s.end();
 
       if (life > 0) {
         life -= dt;

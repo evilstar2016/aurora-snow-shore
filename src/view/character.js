@@ -16,7 +16,7 @@ const S = HERO_SCALE, RAD = Math.PI / 180, SIDES = ['L', 'R'];
 
 export async function loadHero(onProgress) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  return loader.loadAsync('models/hero.glb', (e) => onProgress?.(e.total ? e.loaded / e.total : 0));
+  return loader.loadAsync(__MODELS__['hero.glb'], (e) => onProgress?.(e.total ? e.loaded / e.total : 0));
 }
 
 const sample = (table, phase) => {

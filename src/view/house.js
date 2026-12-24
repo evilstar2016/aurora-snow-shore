@@ -6,7 +6,7 @@ import {
 } from '../core/layout.js';
 import { wallSegments } from '../core/collision.js';
 import { LANE } from '../core/games.js';
-import { rng } from '../core/math.js';
+import { rng, damp } from '../core/math.js';
 import { geo, mat, glow, mesh, box, group, noiseTexture, dotTexture } from './kit.js';
 import { makeServing } from './food.js';
 import { SHOWS } from './shows.js';
@@ -332,6 +332,8 @@ function shell(root) {
   return exterior;
 }
 
+const DOOR = 9.75; // 开关门的快慢（每秒），约 0.24 秒走完九成
+
 export function createHouse(scene) {
   const root = group(scene);
   const exterior = shell(root);
@@ -460,14 +462,14 @@ export function createHouse(scene) {
 
   return {
     root, mirror,
-    update(t, game, camera) {
+    update(t, dt, game, camera) {
       updateFire(t);
       updateSmoke(t);
       // 相机在屋内时隐藏屋顶
       const c = camera.position;
       exterior.visible = !(c.x > HOUSE.x0 && c.x < HOUSE.x1 && c.z > HOUSE.z0 && c.z < HOUSE.z1 && c.y < FLOOR + 8);
-      frontPivot.rotation.y += ((game.doors.front ? 1.7 : 0) - frontPivot.rotation.y) * 0.15;
-      secretPivot.rotation.y += ((game.doors.secret ? -1.6 : 0) - secretPivot.rotation.y) * 0.15;
+      frontPivot.rotation.y = damp(frontPivot.rotation.y, game.doors.front ? 1.7 : 0, DOOR, dt);
+      secretPivot.rotation.y = damp(secretPivot.rotation.y, game.doors.secret ? -1.6 : 0, DOOR, dt);
       for (const s of switches) s.led.material.color.set(game.lights[s.id] ? 0x66ff88 : 0xff5544);
       for (const [id, m] of Object.entries(lampMats)) m.emissiveIntensity = game.lights[id] ? 1 : 0.03;
       mirror.visible = Math.hypot(game.player.x - 5, game.player.z + 20) < 7;
