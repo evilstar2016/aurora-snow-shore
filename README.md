@@ -105,9 +105,9 @@ src/ui/      HUD、面板、小地图
 
 ## 素材与许可
 
-- 除主角和动物模型外，场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
+- 除 `public/models` 里的模型和贴图外，场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
 - **主角模型 `public/models/hero.glb` 不在 MIT 许可范围内。** 它由 Tripo Studio 生成，步态曲线也取自 Tripo 的动作。形象是《鬼灭之刃》的祢豆子，版权归原权利人所有，仅供个人体验；公开发布或分发前，请换成你有权使用的角色。
-- **动物模型 `public/models/sea.glb`、`cat.glb` 不在 MIT 许可范围内。** 它们改自 Sketchfab 上的公开模型，许可为 CC BY 4.0，公开发布或分发时必须保留署名，作者与链接见 [`public/models/CREDITS.md`](public/models/CREDITS.md)。
+- **动物和家具模型 `public/models/sea.glb`、`cat.glb`、`home.glb` 不在 MIT 许可范围内。** 它们改自 Sketchfab 上的公开模型（CC BY 4.0，公开发布或分发时必须保留署名）和 Poly Haven 的素材（CC0），作者与链接见 [`public/models/CREDITS.md`](public/models/CREDITS.md)。
 - 第三方库：[three.js](https://github.com/mrdoob/three.js) 0.187.0（MIT）。构建与测试工具：[Vite](https://github.com/vitejs/vite)（MIT）、[playwright-core](https://github.com/microsoft/playwright)（Apache-2.0）。
 - 其余内容以 MIT 许可发布，见 `LICENSE`。
 

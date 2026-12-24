@@ -77,7 +77,7 @@ export const FURNITURE = [
   f('nightstand', -4.9, -25.4, 0.7, 0.7, 0.6),
   f('dresser', -1.6, -20.5, 0.7, 1.6, 1),
   // 卫生间
-  f('bathtub', 4.4, -24.4, 2.6, 1.6, 0.7),
+  f('bathtub', 4.4, -24.4, 2.2, 1.1, 0.7),
   f('toilet', 0, -25.2, 0.8, 0.9, 0.55),
   f('sink', -0.5, -21.5, 0.7, 1.2, 0.9),
   f('vanity', 5.5, -19.4, 0.7, 1.4, 0.9),
@@ -99,8 +99,8 @@ export const SEATS = {
   reading: { x: -9.4, y: FLOOR, z: -12.8, yaw: -Math.PI / 4, type: 'sit', exit: { x: -10.6, z: -11.8 } },
   bedBig: { x: -15.4, y: FLOOR + 0.1, z: -10.5, yaw: Math.PI / 2, type: 'lie', exit: { x: -13, z: -10.5 } },
   bedSmall: { x: -6.4, y: FLOOR + 0.05, z: -23.6, yaw: 0, type: 'lie', exit: { x: -4.6, z: -22.6 } },
-  bathtub: { x: 4.4, y: FLOOR, z: -24.4, yaw: -Math.PI / 2, type: 'bath', exit: { x: 3.4, z: -22.6 } },
-  toilet: { x: 0, y: FLOOR + 0.05, z: -25, yaw: 0, type: 'sit', exit: { x: 0, z: -23.6 } },
+  bathtub: { x: 4.7, y: FLOOR, z: -24.4, yaw: -Math.PI / 2, type: 'bath', exit: { x: 3.4, z: -22.6 } },
+  toilet: { x: 0, y: FLOOR - 0.04, z: -25.3, yaw: 0, type: 'sit', exit: { x: 0, z: -23.6 } },
 };
 
 export const TABLES = {

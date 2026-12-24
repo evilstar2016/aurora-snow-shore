@@ -1,12 +1,10 @@
 // 动物模型：海洋生物用实例化网格 + 着色器游动，橘猫用骨骼。来源与许可见 public/models/CREDITS.md。
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { damp } from '../core/math.js';
+import { loadModel, bake } from './models.js';
 
 export async function loadCreatures() {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [sea, cat] = await Promise.all(['sea.glb', 'cat.glb'].map((f) => loader.loadAsync(__MODELS__[f])));
+  const [sea, cat] = await Promise.all(['sea.glb', 'cat.glb'].map(loadModel));
   return { sea, cat };
 }
 
@@ -33,26 +31,6 @@ const SPECIES = {
   crab: { length: 1.1, wave: 'crab', rate: 8, roughness: 0.6 },
   whale: { length: 27, wave: 'whale', rate: 1.1, roughness: 0.6 },
 };
-
-/** 展开量化坐标并应用节点变换，得到可直接实例化的几何体。 */
-function bake(source) {
-  source.updateWorldMatrix(true, false);
-  const g = new THREE.BufferGeometry().setIndex(source.geometry.index), v = new THREE.Vector3();
-  const normals = new THREE.Matrix3().getNormalMatrix(source.matrixWorld);
-  for (const [name, a] of Object.entries(source.geometry.attributes)) {
-    if (!['position', 'normal', 'uv', 'color'].includes(name)) continue;
-    const size = name === 'color' ? 3 : a.itemSize, out = new Float32Array(a.count * size);
-    for (let i = 0; i < a.count; i++) {
-      if (name === 'uv') { out[i * 2] = a.getX(i); out[i * 2 + 1] = a.getY(i); continue; }
-      v.fromBufferAttribute(a, i);
-      if (name === 'position') v.applyMatrix4(source.matrixWorld);
-      if (name === 'normal') v.applyMatrix3(normals).normalize();
-      v.toArray(out, i * 3);
-    }
-    g.setAttribute(name, new THREE.BufferAttribute(out, size));
-  }
-  return g;
-}
 
 const find = (root, name) => {
   let hit = null;

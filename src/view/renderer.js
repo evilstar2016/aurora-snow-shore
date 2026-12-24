@@ -20,10 +20,10 @@ export const MAX_POINT_LIGHTS = 7;
 const SHADOW = 24; // 月光投影覆盖半径（米）
 
 /**
- * 分段搭建，段间让出主线程。heroLoad、creatureLoad 是模型的载入承诺：等主角的同时先搭好并编译其余场景，不等动物。
+ * 分段搭建，段间让出主线程。各个 Load 是模型的载入承诺：等主角的同时先搭好并编译其余场景，其他模型到了再接进来。
  * meanwhile 在着色器提交之后调用，适合放会占住主线程的其他准备工作：这时显卡进程正忙着编译，主线程本来就闲着。
  */
-export async function createView(canvas, game, { heroLoad, creatureLoad, meanwhile }) {
+export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoad, meanwhile }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -113,8 +113,14 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, meanwhi
   for (const s of [whale, fantasy]) await warmer.programs([s.scene], s.camera, s.scene);
   for (const [quad, target] of post.proxies) await warmer.programs([quad], camera, quad, target);
   meanwhile();
-  let arrived = false;
-  const populated = creatureLoad.then((models) => { arrived = true; return addCreatures(models); });
+  // 陆续到的模型排队接入，一次只处理一批；某一批失败不影响其他批
+  const batches = [];
+  let queue = Promise.resolve();
+  for (const [load, add] of [[creatureLoad, addCreatures], [homeLoad, addHome]]) {
+    const batch = { arrived: false, done: load.then((models) => { batch.arrived = true; return (queue = queue.catch(() => {}).then(() => add(models))); }) };
+    batches.push(batch);
+  }
+  const populated = Promise.all(batches.map((b) => b.done));
 
   const girl = createCharacter(scene, await heroLoad);
   const mirrorRender = house.mirror.onBeforeRender;
@@ -186,6 +192,14 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, meanwhi
     cat = rig;
   }
 
+  async function addHome(models) {
+    const [next, swap] = await house.furnish(models, warmer.pause);
+    await warmer.programs([next], camera, scene, post.target);
+    await warmer.textures([next]);
+    await warmer.ready();
+    swap();
+  }
+
   const water = new THREE.Color(0x0a3a52), deep = new THREE.Color(0x041824), air = new THREE.Color().setRGB(0.012, 0.028, 0.062);
   const cold = new THREE.Color(0x7fd8c8), warm = new THREE.Color(0xffb070), sea = new THREE.Color(0x58b8d8);
   let festival = 0;
@@ -197,9 +211,10 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, meanwhi
     snapCamera() { snap = true; },
     /** 等显卡画完已提交的画面。 */
     drawn: () => warmer.drawn(),
+    /** 全部模型都已接入。 */
     populated,
-    /** 动物模型是否已经下载好（可能还在预热）。 */
-    get arrived() { return arrived; },
+    /** 已经下载好的那些接入完毕；还没到的不等。 */
+    settled: () => Promise.all(batches.filter((b) => b.arrived).map((b) => b.done)),
     goLive: warmer.goLive,
     get underwater() { return underwater; },
     activeCamera: () => (game.space === 'whale' ? whale.camera : game.space === 'fantasy' ? fantasy.camera : camera),

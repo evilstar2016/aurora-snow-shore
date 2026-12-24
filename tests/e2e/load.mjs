@@ -35,7 +35,7 @@ const abort = (r) => r.abort();
   const page = await start({ sea: abort });
   await ready(page);
   await page.click('#enter');
-  await page.waitForFunction(() => /动物模型没有载入/.test(document.getElementById('toast').textContent) && document.getElementById('toast').classList.contains('show'));
+  await page.waitForFunction(() => /部分模型没有载入/.test(document.getElementById('toast').textContent) && document.getElementById('toast').classList.contains('show'));
   await page.context().close();
   console.log('PASS 动物失败：照样能进入，并有提示');
 }
