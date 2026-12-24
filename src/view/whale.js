@@ -142,7 +142,7 @@ export function createWhaleInterior() {
 
   // 心脏：两个心房心室鼓包 + 血管
   const heartDef = W.ORGANS[0];
-  const heart = group(scene, heartDef.c.x, heartDef.c.y, heartDef.c.z);
+  const heart = group(scene, heartDef.c.x, heartDef.c.y, heartDef.c.z), basic = group(heart);
   const red = mat(0xa8182e, { roughness: 0.55, emissive: 0x3c040e, emissiveIntensity: 0.8 });
   // 心形：下端收尖、顶部中央下陷
   const shape = new THREE.SphereGeometry(2.1, 48, 36);
@@ -155,7 +155,7 @@ export function createWhaleInterior() {
   };
   for (let i = 0; i < sp.count; i++) sp.setXYZ(i, ...heartPoint(sp.getX(i), sp.getY(i), sp.getZ(i)));
   shape.computeVertexNormals();
-  mesh(heart, shape, red);
+  mesh(basic, shape, red);
   // 冠状血管贴着表面蜿蜒
   const vr2 = rng(23);
   for (let i = 0; i < 14; i++) {
@@ -167,9 +167,9 @@ export function createWhaleInterior() {
       a += (vr2() - 0.5) * 0.5;
       e -= 0.27;
     }
-    mesh(heart, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, i % 2 ? 0.05 : 0.09, 6), mat(i % 3 ? 0x5a1030 : 0x34408a, { roughness: 0.4 }));
+    mesh(basic, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, i % 2 ? 0.05 : 0.09, 6), mat(i % 3 ? 0x5a1030 : 0x34408a, { roughness: 0.4 }));
   }
-  for (const [x, c] of [[-0.6, 0xc82a42], [0.6, 0x4a5ac8]]) mesh(heart, geo.cyl(0.32, 0.46, 2.6, 14), mat(c, { emissive: c, emissiveIntensity: 0.15 }), x, 2.4, 0).rotation.z = -x * 0.55;
+  for (const [x, c] of [[-0.6, 0xc82a42], [0.6, 0x4a5ac8]]) mesh(basic, geo.cyl(0.32, 0.46, 2.6, 14), mat(c, { emissive: c, emissiveIntensity: 0.15 }), x, 2.4, 0).rotation.z = -x * 0.55;
   const heartLight = new THREE.PointLight(0xffb0a8, 12, 14, 1.4);
   heartLight.position.set(heartDef.c.x + 4, heartDef.c.y + 2.5, heartDef.c.z + 2);
   scene.add(heartLight);
@@ -184,7 +184,7 @@ export function createWhaleInterior() {
     return g;
   });
   merge(still, ({ z }) => Math.floor(z / 30));
-  for (const g of [heart, ...lungs]) merge(g);
+  for (const g of [basic, ...lungs]) merge(g);
   const motes = particles(scene, 1600, [56, 34, 100], 0xffd8c8, 0.14, [0, 0, -40]);
 
   const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 200);
@@ -194,6 +194,15 @@ export function createWhaleInterior() {
 
   return {
     scene, camera, heart,
+    /** 换成心脏模型，血肉自带一点亮度，免得在鲸腹里发黑。返回 [新心脏, 换上去]。 */
+    dress(pick) {
+      const { geometry, material } = pick('heart'), flesh = material.clone();
+      Object.assign(flesh, { emissive: new THREE.Color(0xff8a80), emissiveIntensity: 0.16, emissiveMap: flesh.map });
+      const next = group(null, 0, -2.9, 0);
+      mesh(next, geometry, flesh).scale.setScalar(2.2);
+      next.rotation.y = 0.9;
+      return [next, () => { heart.remove(basic); basic.traverse((o) => o.geometry?.dispose()); heart.add(next); }];
+    },
     /** 心脏按 1.2 秒一个周期做双拍收缩（音频用同一周期）。 */
     update(t) {
       time.value = t;

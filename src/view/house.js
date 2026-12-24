@@ -4,12 +4,11 @@ import { FLOOR, WALL_H, ATTIC_Y, HOUSE, FURNITURE, SWITCHES, TABLES, TVS, SEATS 
 import { LANE } from '../core/games.js';
 import { rng, damp } from '../core/math.js';
 import { geo, mat, glow, mesh, box, group, dotTexture } from './kit.js';
-import { makeServing } from './food.js';
+import { makeServing, menu } from './food.js';
 import { SHOWS } from './shows.js';
 import { markShadows, merge } from './batch.js';
 import { furnish, roomAt, cooker, LAMPS, POT } from './furnish.js';
-import { createShell, createDoors, plainSurfaces, photoSurfaces, slab } from './shell.js';
-import { catalog } from './models.js';
+import { createShell, createDoors, surfaces, photoSurfaces, slab } from './shell.js';
 
 const wood = () => mat(0x7a5236);
 const dark = () => mat(0x4a3326);
@@ -251,8 +250,8 @@ export function createHouse(scene) {
   const root = group(scene);
   const still = group(root); // 不会动的零件，最后合并
   const basic = group(root); // 简单造型的家具，模型到了就撤掉
-  const surfaces = plainSurfaces();
-  const exterior = createShell(still, surfaces);
+  const plain = surfaces();
+  const exterior = createShell(still, plain);
   root.add(exterior); // 相机进屋时要单独隐藏
 
   for (const o of FURNITURE) {
@@ -260,12 +259,12 @@ export function createHouse(scene) {
     g.name = o.type;
     BUILD[o.type](g, o);
   }
-  const updateFire = fireplace(root, basic, surfaces.stone);
-  const updateSmoke = chimneySmoke(root, exterior, surfaces.stone);
+  const updateFire = fireplace(root, basic, plain.stone);
+  const updateSmoke = chimneySmoke(root, exterior, plain.stone);
   box(basic, 0.8, 0.5, 0.5, mat(0x5a4a6a), -9.2, ATTIC_Y + 0.25, -8.5);
 
   // 门（绕门轴旋转）
-  const { front: frontPivot, secret: secretPivot } = createDoors(root, surfaces);
+  const { front: frontPivot, secret: secretPivot } = createDoors(root, plain);
 
   // 开关
   const switches = SWITCHES.map((s) => {
@@ -310,7 +309,7 @@ export function createHouse(scene) {
   const servingGroups = { cabin: group(root), glass: group(scene), ready: group(root) };
   const servingKeys = {};
   const syncServings = (key, items, pos) => {
-    const sig = items.map((i) => i.id).join(',');
+    const sig = `${menu.version}:${items.map((i) => i.id).join(',')}`;
     if (servingKeys[key] === sig) return;
     servingKeys[key] = sig;
     servingGroups[key].clear();
@@ -379,9 +378,9 @@ export function createHouse(scene) {
 
   return {
     root, mirror,
-    /** 用模型替换简单造型的家具。返回 [新家具, 换上去]：先在场景外编译好，再一次换掉，不卡画面。 */
-    async furnish(gltf, pause) {
-      const pick = catalog(gltf), photo = photoSurfaces(pick), next = await furnish(pick, photo, pause);
+    /** 用模型替换简单造型的家具，墙地和栈台换成照片贴图。返回 [新家具, 换上去]：先在场景外编译好，再一次换掉，不卡画面。 */
+    async furnish(pick, pause) {
+      const photo = photoSurfaces(pick), next = await furnish(pick, photo, pause);
       const pin = new THREE.InstancedMesh(next.pin.geometry, next.pin.material, 1);
       const samples = group(null); // 只为提前编译和传贴图
       samples.add(pin);
@@ -389,8 +388,8 @@ export function createHouse(scene) {
       next.root.add(samples);
       return [next.root, () => {
         next.root.remove(samples);
-        const swap = new Map(Object.entries(surfaces).map(([k, m]) => [m, photo[k]]));
-        root.traverse((o) => { if (swap.has(o.material)) o.material = swap.get(o.material); });
+        const swap = new Map(Object.entries(plain).map(([k, m]) => [m, photo[k]]));
+        scene.traverse((o) => { if (swap.has(o.material)) o.material = swap.get(o.material); });
         for (const m of swap.keys()) { m.map.dispose(); m.dispose(); }
         root.remove(basic);
         basic.traverse((o) => o.geometry?.dispose());

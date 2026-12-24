@@ -18,14 +18,14 @@ const enter = document.getElementById('enter');
 let heroDownloaded;
 const creatureLoad = new Promise((r) => { heroDownloaded = r; }).then(loadCreatures);
 const after = (load, file) => load.catch(() => {}).then(() => loadModel(file));
-const homeLoad = after(creatureLoad, 'home.glb');
+const homeLoad = after(creatureLoad, 'home.glb'), propsLoad = after(homeLoad, 'props.glb');
 const heroLoad = loadHero((k) => {
   enter.textContent = k < 1 ? `正在载入 ${Math.round(k * 100)}%` : '正在准备画面…';
   if (k >= 1) heroDownloaded();
 });
 heroLoad.then(() => { enter.textContent = '正在准备画面…'; heroDownloaded(); }, () => { enter.textContent = '模型载入失败，请刷新页面重试'; });
 const audio = createAudio();
-const view = await createView(canvas, game, { heroLoad, creatureLoad, homeLoad, meanwhile: audio.prepare });
+const view = await createView(canvas, game, { heroLoad, creatureLoad, homeLoad, propsLoad, meanwhile: audio.prepare });
 view.raycaster = new THREE.Raycaster();
 const hud = createHud(game);
 const nav = createNav(view, game);

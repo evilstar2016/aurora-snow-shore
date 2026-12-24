@@ -9,8 +9,10 @@ import { geo, mat, glow, mesh, box, group, noiseTexture, dotTexture, canvasTextu
 const SIZE = { logs: 2.4, floor: 2.4, panel: 2.1, plaster: 2.6, tile: 2.2, stone: 1.9, old: 2.4 };
 const ROUGH = { logs: 0.9, floor: 0.55, panel: 0.7, plaster: 0.95, tile: 0.42, stone: 0.95, old: 0.85 };
 
-/** 贴图到齐之前用随机噪点代替，贴图坐标相同，到了直接换材质。 */
-export function plainSurfaces() {
+let shared = null;
+/** 贴图到齐之前用随机噪点代替，贴图坐标相同，到了直接换材质。木屋和栈台共用一份。 */
+export const surfaces = () => (shared ??= plainSurfaces());
+function plainSurfaces() {
   const noise = (name, ...a) => Object.assign(new THREE.MeshStandardMaterial({ map: noiseTexture(...a), roughness: ROUGH[name] }), { name });
   return {
     logs: noise('logs', '#6e4a30', ['#8a6040', '#4a2f1e'], 128, 1, true), floor: noise('floor', '#8a6240', ['#a67a52', '#5f3f28'], 128, 1, true),
@@ -19,7 +21,7 @@ export function plainSurfaces() {
     old: noise('old', '#7d6a54', ['#a89c88', '#5c4a38'], 128, 1, true),
   };
 }
-/** 用 home.glb 里的贴图做成正式材质，与 plainSurfaces 一一对应。 */
+/** 用 home.glb 里的贴图做成正式材质，与 surfaces() 一一对应。 */
 export function photoSurfaces(pick) {
   return Object.fromEntries(Object.keys(SIZE).map((name) => {
     const { map, normalMap } = pick(`surface-${name}`).material;

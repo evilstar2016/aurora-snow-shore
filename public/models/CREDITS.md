@@ -49,6 +49,27 @@
 
 改动：统一朝向与尺寸，部分零件去掉或重新排列（例如猫爬架上的猫和纸箱、橱柜的玻璃），减面，调色，多件共用贴图并转为 WebP。
 
+## 海底、岸边与餐食
+
+`props.glb`，下列模型来自 Sketchfab，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（署名）。
+
+| 用途 | 原作 | 作者 |
+|---|---|---|
+| 潜艇 | [Yellow Submarine](https://sketchfab.com/3d-models/yellow-submarine-0dcb53b8f0734509a83a51e672d27dc4) | [Landon Wright](https://sketchfab.com/LandonWright) |
+| 枝状珊瑚 | [Coral](https://sketchfab.com/3d-models/coral-c26e47859f0945d69a4e2944ee80b995) | [Sandra_s](https://sketchfab.com/Sandra_sm) |
+| 扇形珊瑚 | [coral](https://sketchfab.com/3d-models/coral-3f051742aa3b466fa3b8df9bb990d170) | [JonathanFreire](https://sketchfab.com/JonathanFreire) |
+| 管状珊瑚 | [Coral Piece](https://sketchfab.com/3d-models/coral-piece-bd879158d2c9496fa40eb9a8fd8e75f8) | [Sharon Kunne](https://sketchfab.com/sharonkunne) |
+| 鲸鱼的心脏 | [Human Heart - Textured Game Prop](https://sketchfab.com/3d-models/human-heart-textured-game-prop-77470eee45584292887a6f1c4c790228) | [robnewman76](https://sketchfab.com/robnewman76) |
+| 蜂蜜松饼 | [Pancake](https://sketchfab.com/3d-models/pancake-f533087557cb47549c5e6ab5554005ce) | [soidev](https://sketchfab.com/soidev) |
+| 时蔬手擀面 | [🍜Classic Ramen🍜](https://sketchfab.com/3d-models/classic-ramen-734a5d864fc845918b5ab0a0a5b9d46c) | [Polypus_yum](https://sketchfab.com/Polypus_yum) |
+| 雪地时蔬沙拉 | [Salad plate](https://sketchfab.com/3d-models/salad-plate-e2a3f48382574bfba83e1ae8ba52860a) | [alban](https://sketchfab.com/alban) |
+| 香煎海鱼 | [Salt-Grilled Pacific Saury (Sanma no Shioyaki)](https://sketchfab.com/3d-models/salt-grilled-pacific-saury-sanma-no-shioyaki-0bde65b53e054946be9e6b31e5193ae3) | [daidaiaoko](https://sketchfab.com/daidaiaoko) |
+
+岸边礁石改自 Poly Haven 的 [moon_rock_02](https://polyhaven.com/a/moon_rock_02)（CC0）。
+
+改动：减面、调色，共用一张贴图并转为 WebP。潜艇的舱罩改为透明，加了座椅、仪表和桨叶；珊瑚按五种颜色染色；
+心脏去掉贴图上的缝线；面碗去掉虾、蛋、肉片等配料和筷子，另加青菜、胡萝卜和蘑菇。
+
 ## 主角
 
 `hero.glb` 的来源与限制见仓库 README 的「素材与许可」。

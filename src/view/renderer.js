@@ -13,6 +13,8 @@ import { createHouse } from './house.js';
 import { createGlass, createSubmarine } from './glass.js';
 import { createCharacter } from './character.js';
 import { createOceanView } from './animals.js';
+import { catalog } from './models.js';
+import { dressFood, foodSamples } from './food.js';
 import { createCatRig } from './creatures.js';
 import { createWhaleInterior, createFantasy } from './whale.js';
 
@@ -23,7 +25,7 @@ const SHADOW = 24; // 月光投影覆盖半径（米）
  * 分段搭建，段间让出主线程。各个 Load 是模型的载入承诺：等主角的同时先搭好并编译其余场景，其他模型到了再接进来。
  * meanwhile 在着色器提交之后调用，适合放会占住主线程的其他准备工作：这时显卡进程正忙着编译，主线程本来就闲着。
  */
-export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoad, meanwhile }) {
+export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoad, propsLoad, meanwhile }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -106,7 +108,7 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoa
   // 预热：趁主角模型还在下载，先编译其余场景
   const warmer = createWarmer(renderer);
   await breathe();
-  await warmer.programs([scene], camera, scene, post.target);
+  await warmer.programs([scene, foodSamples()], camera, scene, post.target);
   glass.setFrosted(true); // 从海里看时的磨砂玻璃是另一个程序
   await warmer.programs([glass.root], camera, scene, post.target);
   glass.setFrosted(false);
@@ -116,7 +118,7 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoa
   // 陆续到的模型排队接入，一次只处理一批；某一批失败不影响其他批
   const batches = [];
   let queue = Promise.resolve();
-  for (const [load, add] of [[creatureLoad, addCreatures], [homeLoad, addHome]]) {
+  for (const [load, add] of [[creatureLoad, addCreatures], [homeLoad, addHome], [propsLoad, addProps]]) {
     const batch = { arrived: false, done: load.then((models) => { batch.arrived = true; return (queue = queue.catch(() => {}).then(() => add(models))); }) };
     batches.push(batch);
   }
@@ -192,12 +194,25 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoa
     cat = rig;
   }
 
-  async function addHome(models) {
-    const [next, swap] = await house.furnish(models, warmer.pause);
-    await warmer.programs([next], camera, scene, post.target);
-    await warmer.textures([next]);
+  /** 换装：parts 是一组 [新物件, 换上去]。先在场景外编译、传贴图，全部就绪再同时换。 */
+  async function adopt(parts, view = { scene, camera, target: post.target }) {
+    const roots = parts.map(([next]) => next);
+    await warmer.programs(roots, view.camera, view.scene, view.target);
+    if (view.scene === scene) warmer.shadows(roots, view.camera, view.scene, view.target);
+    await warmer.textures(roots);
     await warmer.ready();
-    swap();
+    for (const [, swap] of parts) swap();
+  }
+  async function addHome(models) {
+    const pick = catalog(models);
+    await adopt([await house.furnish(pick, warmer.pause), glass.furnish(pick)]);
+  }
+  /** 海底、岸边、潜艇、餐食和鲸鱼心脏。 */
+  async function addProps(models) {
+    const pick = catalog(models), parts = [];
+    for (const place of [ocean, env, sub]) { parts.push(place.dress(pick)); await warmer.pause(); }
+    await adopt([...parts, dressFood(pick)]);
+    await adopt([whale.dress(pick)], { scene: whale.scene, camera: whale.camera, target: null });
   }
 
   const water = new THREE.Color(0x0a3a52), deep = new THREE.Color(0x041824), air = new THREE.Color().setRGB(0.012, 0.028, 0.062);

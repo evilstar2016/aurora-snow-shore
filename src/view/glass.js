@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   FLOOR, SUITE, SUITE_WALLS, SUITE_FURNITURE, TUNNEL, VESTIBULE, BAY, MOONPOOL, LADDER, GLASS_DOOR, TOP_FLAP,
   tunnelY, POI,
@@ -8,6 +9,7 @@ import { terrainHeight } from '../core/terrain.js';
 import { rng, damp } from '../core/math.js';
 import { geo, mat, glow, mesh, box, group, noiseTexture } from './kit.js';
 import { tub } from './house.js';
+import { foam } from './furnish.js';
 import { merge } from './batch.js';
 
 const SPEED = { door: 7.67, flap: 11.9, gate: 3.71 }; // 门、小门、潜艇舱门开合的快慢（每秒）
@@ -24,8 +26,19 @@ export function createGlass(scene) {
     p.add(new THREE.LineSegments(new THREE.EdgesGeometry(p.geometry), edge));
     return p;
   };
-  const furnGlass = new THREE.MeshStandardMaterial({ color: 0xaee4f4, transparent: true, opacity: 0.38, roughness: 0.05, metalness: 0.3, depthWrite: false });
-  const soft = new THREE.MeshStandardMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.55, roughness: 0.55 });
+  // 家具用的厚玻璃：圆角，侧看时边缘变亮变实
+  const furnGlass = new THREE.MeshStandardMaterial({ color: 0xaee4f4, transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0.3, depthWrite: false });
+  furnGlass.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
+      outgoingLight += vec3(0.30, 0.62, 0.74) * rim * 0.55; diffuseColor.a = mix(diffuseColor.a, 0.85, rim);
+      #include <opaque_fragment>`);
+  };
+  const block = (parent, w, h, d, x, y, z, m = furnGlass, radius = 0.045) => {
+    const b = mesh(parent, new RoundedBoxGeometry(w, h, d, 3, Math.min(radius, w / 2.01, h / 2.01, d / 2.01)), m, x, y, z);
+    b.renderOrder = 3;
+    return b;
+  };
+  const soft = new THREE.MeshStandardMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.62, roughness: 0.7 });
 
   const shell = group(root);
   for (const w of SUITE_WALLS) {
@@ -86,43 +99,54 @@ export function createGlass(scene) {
 
   const BUILD = {
     glassSofa(g) {
-      pane(g, 3.4, 0.4, 1.1, 0, 0.2, 0, furnGlass); pane(g, 3.4, 0.55, 0.25, 0, 0.68, 0.42, furnGlass);
-      for (const x of [-1.1, 0, 1.1]) mesh(g, geo.capsule(0.16, 0.7), soft, x, 0.46, -0.1).rotation.z = Math.PI / 2;
+      block(g, 3.4, 0.3, 1.1, 0, 0.17, 0, furnGlass, 0.08);
+      block(g, 3.4, 0.62, 0.2, 0, 0.62, 0.44, furnGlass, 0.09);
+      for (const k of [-1, 1]) block(g, 0.2, 0.5, 1.06, k * 1.62, 0.42, 0, furnGlass, 0.09);
+      for (const x of [-1, 0, 1]) { block(g, 0.97, 0.2, 0.82, x, 0.42, -0.08, soft, 0.09); block(g, 0.95, 0.42, 0.17, x, 0.72, 0.3, soft, 0.08).rotation.x = 0.16; }
     },
     glassTV() {},
-    glassTable(g) { pane(g, 1.8, 0.07, 1.2, 0, 0.77, 0, furnGlass); for (const x of [-0.75, 0.75]) pane(g, 0.08, 0.74, 0.8, x, 0.37, 0, furnGlass); },
+    glassTable(g) { block(g, 1.8, 0.07, 1.2, 0, 0.77, 0, furnGlass, 0.03); for (const x of [-0.72, 0.72]) block(g, 0.07, 0.74, 0.8, x, 0.37, 0, furnGlass, 0.03); block(g, 1.4, 0.05, 0.1, 0, 0.3, 0, furnGlass, 0.02); },
     glassChair(g, o) {
       const back = Math.cos(o.face) > 0 ? -1 : 1;
-      pane(g, 0.55, 0.07, 0.55, 0, 0.46, 0, furnGlass);
-      pane(g, 0.55, 0.65, 0.06, 0, 0.82, back * 0.26, furnGlass);
-      for (const x of [-0.22, 0.22]) for (const z of [-0.22, 0.22]) pane(g, 0.06, 0.44, 0.06, x, 0.22, z, furnGlass);
+      block(g, 0.55, 0.06, 0.55, 0, 0.45, 0, furnGlass, 0.03);
+      block(g, 0.48, 0.05, 0.46, 0, 0.485, 0, soft, 0.024);
+      block(g, 0.55, 0.66, 0.05, 0, 0.82, back * 0.26, furnGlass, 0.024).rotation.x = back * 0.1;
+      for (const x of [-0.23, 0.23]) block(g, 0.05, 0.43, 0.5, x, 0.215, 0, furnGlass, 0.024);
     },
     glassBed(g) {
-      pane(g, 3, 0.36, 2.4, 0, 0.2, 0, furnGlass);
-      pane(g, 0.14, 1.1, 2.4, -1.55, 0.55, 0, furnGlass);
-      const r = rng(6);
-      // 柔软外观的玻璃床品：圆润的半透枕与被
-      for (let i = 0; i < 5; i++) mesh(g, geo.capsule(0.17, 1.9), soft, -0.35 + i * 0.4, 0.43 + r() * 0.04, 0).rotation.x = Math.PI / 2;
-      for (const z of [-0.55, 0.55]) mesh(g, geo.sphere(0.3), soft, -1.05, 0.55, z).scale.set(0.9, 0.5, 1.3);
+      block(g, 3, 0.24, 2.4, 0, 0.14, 0, furnGlass, 0.08);
+      block(g, 0.14, 1.05, 2.4, -1.55, 0.56, 0, furnGlass, 0.06);
+      // 柔软外观的玻璃床品：床垫、搭下来的被子和两只枕头
+      block(g, 2.86, 0.22, 2.24, 0.04, 0.35, 0, soft, 0.1);
+      block(g, 1.95, 0.14, 2.42, 0.56, 0.45, 0, soft, 0.07);
+      for (const z of [-0.55, 0.55]) mesh(g, geo.sphere(0.3, 20, 14), soft, -1.05, 0.52, z).scale.set(0.9, 0.42, 1.45);
     },
     glassNight(g) {
-      pane(g, 0.7, 0.55, 0.7, 0, 0.28, 0, furnGlass);
-      mesh(g, geo.sphere(0.14), glow(0xffd8a0, 1), 0, 0.72, 0);
+      block(g, 0.7, 0.06, 0.7, 0, 0.52, 0, furnGlass, 0.03);
+      block(g, 0.7, 0.06, 0.7, 0, 0.04, 0, furnGlass, 0.03);
+      for (const x of [-0.31, 0.31]) block(g, 0.05, 0.44, 0.66, x, 0.28, 0, furnGlass, 0.024);
+      mesh(g, geo.sphere(0.14, 20, 14), glow(0xffd8a0, 1), 0, 0.72, 0);
+      mesh(g, geo.cyl(0.07, 0.09, 0.04, 16), furnGlass, 0, 0.57, 0);
     },
     glassShelf(g) {
-      for (let s = 0; s < 4; s++) pane(g, 0.5, 0.05, 2, 0, 0.15 + s * 0.6, 0, furnGlass);
-      for (const z of [-1, 1]) pane(g, 0.5, 2, 0.05, 0, 1, z, furnGlass);
+      for (let s = 0; s < 4; s++) block(g, 0.5, 0.05, 2, 0, 0.15 + s * 0.6, 0, furnGlass, 0.02);
+      for (const z of [-1, 1]) block(g, 0.5, 2.1, 0.05, 0, 1.05, z, furnGlass, 0.02);
       const r = rng(15);
-      for (let s = 0; s < 3; s++) for (let z = -0.85; z < 0.85; z += 0.1)
-        box(g, 0.3, 0.28 + r() * 0.16, 0.07, mat([0x9b3d54, 0x2f5d7c, 0x8a6a2f, 0x3b2f6b][Math.floor(r() * 4)]), 0, 0.34 + s * 0.6, z);
+      for (let s = 0; s < 3; s++) for (let z = -0.9; z < 0.86;) {
+        const w = 0.045 + r() * 0.04, h = 0.28 + r() * 0.18;
+        if (r() < 0.86) box(g, 0.28 + r() * 0.06, h, w, mat([0x9b3d54, 0x2f5d7c, 0x8a6a2f, 0x3b2f6b, 0xc8b89a][Math.floor(r() * 5)], { roughness: 0.9 }), 0, 0.18 + h / 2 + s * 0.6, z + w / 2);
+        z += w + 0.006;
+      }
     },
-    roundTable(g) { mesh(g, geo.cyl(0.55, 0.55, 0.06, 24), furnGlass, 0, 0.68, 0); mesh(g, geo.cyl(0.05, 0.25, 0.66, 12), furnGlass, 0, 0.33, 0); },
-    stool(g) { mesh(g, geo.cyl(0.24, 0.24, 0.08, 18), soft, 0, 0.43, 0); mesh(g, geo.cyl(0.12, 0.2, 0.4, 12), furnGlass, 0, 0.2, 0); },
-    glassTub(g) { tub(g, 2.2, 3, furnGlass, 0x9fe0f0); },
+    roundTable(g) { mesh(g, geo.cyl(0.55, 0.55, 0.05, 40), furnGlass, 0, 0.68, 0); mesh(g, geo.cyl(0.05, 0.07, 0.6, 16), furnGlass, 0, 0.36, 0); mesh(g, geo.cyl(0.24, 0.28, 0.05, 28), furnGlass, 0, 0.03, 0); },
+    stool(g) { mesh(g, geo.cyl(0.24, 0.24, 0.08, 28), soft, 0, 0.44, 0); mesh(g, geo.cyl(0.05, 0.06, 0.36, 14), furnGlass, 0, 0.22, 0); mesh(g, geo.cyl(0.18, 0.21, 0.04, 24), furnGlass, 0, 0.02, 0); },
+    glassTub(g) { tub(g, 1.3, 2.6, furnGlass, 0x9fe0f0); },
   };
+  let bath;
   for (const o of SUITE_FURNITURE) {
     const g = group(root, o.x, o.y, o.z);
     BUILD[o.type](g, o);
+    if (o.type === 'glassTub') bath = g;
   }
   // 卧室卫生间的洗手台
   pane(root, 0.6, 0.8, 1, -10.5, SUITE.y + 0.4, 69.2, furnGlass);
@@ -176,9 +200,10 @@ export function createGlass(scene) {
   // 门和舱门各自合并后挂在自己的转轴上，其余按通道、套间、潜艇舱分区合并
   const moving = group(null);
   for (const p of [flapPivot, doorPivot, hatchPivot, ...gates.map((x) => x.p)]) { merge(p); moving.add(p); }
-  hole.removeFromParent();
+  for (const o of [hole, bath]) o.removeFromParent(); // 要单独显示或替换
+  merge(bath);
   merge(root, ({ y, z }) => (z < SUITE.z0 - 0.2 ? `通道${Math.floor(z / 28)}` : y > SUITE.y - 0.15 ? '套间' : '潜艇舱'));
-  root.add(moving, hole);
+  root.add(moving, hole, bath);
 
   const setFrosted = (on) => {
     glass.opacity = on ? 0.68 : 0.09;
@@ -189,6 +214,18 @@ export function createGlass(scene) {
 
   return {
     root, setFrosted,
+    /** 套间的浴缸与木屋同款，换成玻璃材质。返回 [新浴缸, 换上去]。 */
+    furnish(pick) {
+      const next = group(null, bath.position.x, bath.position.y, bath.position.z), body = mesh(next, pick('bathtub').geometry, soft); // 磨砂，看不清水下
+      body.scale.set(1.18, 1, 1.18);
+      body.rotation.y = Math.PI / 2;
+      const bubbles = foam(2.38, 1.08);
+      bubbles.position.y = 0.55;
+      bubbles.rotation.y = Math.PI / 2;
+      next.add(bubbles);
+      merge(next);
+      return [next, () => { root.remove(bath); bath.traverse((o) => o.geometry?.dispose()); root.add(next); }];
+    },
     update(t, dt, game, camera) {
       const c = camera.position;
       const inside = (c.x > SUITE.x0 && c.x < SUITE.x1 && c.z > SUITE.z0 && c.z < SUITE.z1 && c.y > BAY.y && c.y < SUITE.y + SUITE.h)
@@ -211,18 +248,18 @@ export function createSubmarine(scene) {
   const g = group(scene);
   const yellow = mat(0xf2b522, { roughness: 0.35, metalness: 0.35 });
   const dome = new THREE.MeshStandardMaterial({ color: 0xbfefff, transparent: true, opacity: 0.28, roughness: 0.02, metalness: 0.6, depthWrite: false });
-  const exterior = group(g);
-  const hull = mesh(exterior, geo.capsule(0.95, 1.4), yellow, 0, 0, -0.35);
+  const exterior = group(g), basic = group(exterior);
+  const hull = mesh(basic, geo.capsule(0.95, 1.4), yellow, 0, 0, -0.35);
   hull.rotation.x = Math.PI / 2;
-  mesh(exterior, geo.sphere(0.82, 24, 18), dome, 0, 0.18, 0.95);
-  mesh(exterior, geo.cyl(0.38, 0.45, 0.45, 14), yellow, 0, 1.05, -0.4);
-  mesh(exterior, geo.torus(0.28, 0.05), mat(0x99a4ad, { metalness: 0.8 }), 0, 1.3, -0.4).rotation.x = Math.PI / 2;
-  const prop = group(exterior, 0, 0, -2.2);
-  for (let i = 0; i < 4; i++) { const b = box(prop, 0.12, 0.65, 0.04, mat(0x66727c, { metalness: 0.8 }), 0, 0, 0); b.rotation.z = (i * Math.PI) / 4; }
+  mesh(basic, geo.sphere(0.82, 24, 18), dome, 0, 0.18, 0.95);
+  mesh(basic, geo.cyl(0.38, 0.45, 0.45, 14), yellow, 0, 1.05, -0.4);
+  mesh(basic, geo.torus(0.28, 0.05), mat(0x99a4ad, { metalness: 0.8 }), 0, 1.3, -0.4).rotation.x = Math.PI / 2;
+  let props = [group(basic, 0, 0, -2.2)];
+  for (let i = 0; i < 4; i++) { const b = box(props[0], 0.12, 0.65, 0.04, mat(0x66727c, { metalness: 0.8 }), 0, 0, 0); b.rotation.z = (i * Math.PI) / 4; }
   for (const s of [-1, 1]) {
-    box(exterior, 0.7, 0.07, 0.5, yellow, s * 1.15, -0.1, -1.1);
-    box(exterior, 0.14, 0.14, 2.2, mat(0x7a858f, { metalness: 0.7 }), s * 0.7, -0.95, -0.2);
-    mesh(exterior, geo.sphere(0.13), glow(0xfff6d0, 1), s * 0.62, -0.35, 1.45);
+    box(basic, 0.7, 0.07, 0.5, yellow, s * 1.15, -0.1, -1.1);
+    box(basic, 0.14, 0.14, 2.2, mat(0x7a858f, { metalness: 0.7 }), s * 0.7, -0.95, -0.2);
+    mesh(basic, geo.sphere(0.13), glow(0xfff6d0, 1), s * 0.62, -0.35, 1.45);
   }
   // 驾驶舱内饰：只在驾驶座视角显示
   const cockpit = group(g, 0, 0.45, 0.55);
@@ -251,12 +288,38 @@ export function createSubmarine(scene) {
   let spin = 0, drawn = 0;
   return {
     g,
+    /** 换成潜艇模型：舱罩改为透明，补上座椅、仪表和会转的桨叶。返回 [新外壳, 换上去]。 */
+    dress(pick) {
+      const next = group(null, 0, -1.12, 0), hull = pick('subHull'), K = 1.12, dark = mat(0x1b2128, { roughness: 0.7 }), steel = mat(0x8a949c, { roughness: 0.35, metalness: 0.4 });
+      next.scale.setScalar(K);
+      const still = group(next);
+      mesh(still, hull.geometry, hull.material);
+      // 舱内：深色内壁、座椅、仪表台
+      mesh(still, geo.sphere(0.66, 20, 14), mat(0x20272f, { roughness: 0.8, side: THREE.BackSide }), 0, 1.06, 0.3).scale.z = 0.8;
+      mesh(still, new RoundedBoxGeometry(0.46, 0.14, 0.42, 3, 0.05), mat(0x7a3a2a, { roughness: 0.75 }), 0, 0.72, 0.28);
+      mesh(still, new RoundedBoxGeometry(0.44, 0.62, 0.12, 3, 0.05), mat(0x7a3a2a, { roughness: 0.75 }), 0, 1.04, 0.06).rotation.x = -0.14;
+      box(still, 0.8, 0.13, 0.16, dark, 0, 0.72, 0.78).rotation.x = -0.4;
+      for (const [x, c] of [[-0.26, 0x6fe0ff], [-0.09, 0x8dff9a], [0.09, 0xffc46a], [0.26, 0x6fe0ff]]) mesh(still, geo.cyl(0.05, 0.05, 0.02, 12), glow(c, 0.9), x, 0.795, 0.75).rotation.x = -0.4;
+      // 灯：盖在模型自带的灯座上
+      for (const s of [-1, 1]) for (const [x, y] of [[0.797, 1.066], [0.634, 0.577], [0.516, 0.47]]) mesh(still, geo.sphere(0.052, 12, 8), glow(0xfff6d0, 1.4), s * x, y, 0.545);
+      merge(still);
+      const shield = mesh(next, pick('subDome').geometry, dome, 0.002, 0.343, 0.578);
+      shield.renderOrder = 2;
+      const spinning = [[0, 1.08, -1.3, 0.24], [0.867, 0.774, -0.86, 0.2], [-0.867, 0.774, -0.86, 0.2]].map(([x, y, z, len]) => {
+        const p = group(next, x, y, z);
+        mesh(p, geo.sphere(0.045, 10, 8), steel);
+        for (let i = 0; i < 3; i++) { const arm = group(p); arm.rotation.z = (i * 6.283) / 3; box(arm, 0.075, len, 0.014, steel, 0, len / 2, 0).rotation.y = 0.55; }
+        merge(p);
+        return p;
+      });
+      return [next, () => { exterior.remove(basic); exterior.add(next); props = spinning; }];
+    },
     update(t, dt, game) {
       const s = game.sub, driving = game.pose?.kind === 'drive';
       g.position.set(s.x, s.y + (driving ? 0 : Math.sin(t) * 0.05), s.z);
       g.rotation.y = s.yaw;
       spin += (driving ? 2 + Math.abs(s.speed) * 3 : 0) * dt;
-      prop.rotation.z = spin;
+      for (const p of props) p.rotation.z = spin;
       const inCockpit = driving && s.view === 'cockpit';
       cockpit.visible = inCockpit;
       exterior.visible = !inCockpit;
