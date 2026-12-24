@@ -95,7 +95,7 @@ export function buildInteractables() {
     {
       id: 'cat', pos: (g) => g.cat, r: 1.5, dy: 1.2, priority: 0.35,
       label: (g) => (g.cat.state === 'petted' ? null : '摸摸橘猫'),
-      act: (g) => { g.player.yaw = Math.atan2(g.cat.x - g.player.x, g.cat.z - g.player.z); petCat(g.cat); g.startTimedPose('pet', 2.4); g.emit('meow'); g.emit('purr'); },
+      act: (g) => { g.player.yaw = Math.atan2(g.cat.x - g.player.x, g.cat.z - g.player.z); petCat(g.cat); g.stats.pets += 1; g.startTimedPose('pet', 2.4); g.emit('meow'); g.emit('purr'); },
     },
 
     {

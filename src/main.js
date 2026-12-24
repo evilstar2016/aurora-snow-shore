@@ -6,11 +6,23 @@ import { createView, MAX_POINT_LIGHTS } from './view/renderer.js';
 import { createAudio } from './audio/audio.js';
 import { createHud } from './ui/hud.js';
 import { createPanels } from './ui/panels.js';
+import { loadHero } from './view/character.js';
+import { loadCreatures } from './view/creatures.js';
 import { createNav } from './ui/minimap.js';
 
 const canvas = document.getElementById('view');
 const game = createGame({ seed: (Date.now() % 100000) + 1 });
-const view = createView(canvas, game);
+const enter = document.getElementById('enter');
+const [hero, creatures] = await Promise.all([
+  loadHero((k) => { enter.textContent = `正在载入 ${Math.round(k * 100)}%`; }),
+  loadCreatures(),
+]).catch((e) => {
+  enter.textContent = '模型载入失败，请刷新页面重试';
+  throw e;
+});
+const view = createView(canvas, game, hero, creatures);
+enter.textContent = '点击进入';
+enter.disabled = false;
 view.raycaster = new THREE.Raycaster();
 const audio = createAudio();
 const hud = createHud(game);
@@ -81,7 +93,9 @@ document.getElementById('volume').addEventListener('input', (e) => audio.setVolu
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     audio.play(e);
+    view.fx.event(e);
     if (e.type === 'message') hud.toast(e.text);
+    else if (e.type === 'quest') hud.questDone(e.text);
     else if (e.type === 'step' && e.surface === 'snow') view.env.addPrint(e);
     else if (e.type === 'splash') view.ocean.burst(game.player.x, 0, game.player.z, e.small ? 0.25 : 0.55);
     else if (e.type === 'spout') {

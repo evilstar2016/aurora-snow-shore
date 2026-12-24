@@ -3,7 +3,7 @@ import { createCards, handValue, hit, stand } from '../core/games.js';
 
 export const KEY_HELP = [
   ['W A S D / 方向键', '移动（上下 = 前进后退）'], ['鼠标拖动', '转头 / 环顾'], ['Shift', '奔跑 / 快速游动'], ['Space', '跳跃 / 掷球'],
-  ['C', '蹲下'], ['T', '互动（开门、坐、躺、做饭、钓鱼、摸猫…）'], ['X', '退出坐卧/钓鱼/界面'], ['V', '切换视角（潜艇内：外部/驾驶座）'],
+  ['C', '蹲下'], ['F', '扔雪球（朝镜头方向）'], ['T', '互动（开门、坐、躺、做饭、钓鱼、摸猫…）'], ['X', '退出坐卧/钓鱼/界面'], ['V', '切换视角（潜艇内：外部/驾驶座）'],
   ['G', '起飞 / 降落'], ['Q / E', '下降 / 上升（游泳、飞行、潜艇）'], ['L', '潜艇探照灯'], ['N', '切换导航目标'],
   ['P / K / [ ]', '电视：暂停、换集、音量'], ['M', '静音'], ['H', '本帮助'],
 ];
@@ -98,7 +98,7 @@ export function createPanels({ game, view, travel }) {
         const box = canvas.getBoundingClientRect();
         const ray = view.raycaster;
         ray.setFromCamera({ x: ((e.clientX - box.left) / box.width) * 2 - 1, y: -((e.clientY - box.top) / box.height) * 2 + 1 }, view.camera);
-        return ray.intersectObject(view.girl.headMesh, false)[0]?.uv;
+        return view.girl.pickFace(ray);
       };
       const start = (e) => { const uv = uvAt(e); if (!uv) return; down = true; view.girl.face.begin(); view.girl.face.stroke(uv, paint.color, paint.size, paint.erase); };
       const move = (e) => { if (!down) return; const uv = uvAt(e); if (uv) view.girl.face.stroke(uv, paint.color, paint.size, paint.erase); };

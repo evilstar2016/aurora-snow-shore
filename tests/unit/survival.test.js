@@ -65,8 +65,8 @@ test('吃饭最低到 0；鲨鱼有无敌时间；生命最低 0', () => {
 test('刷新（新建游戏）重置生命与装扮', () => {
   const a = setup();
   a.survival.lives = 3;
-  a.outfit.coat = 'none';
+  a.outfit.coat = 'snow';
   const b = setup();
   assert.equal(b.survival.lives, 10);
-  assert.equal(b.outfit.coat, 'red');
+  assert.equal(b.outfit.coat, 'cocoa');
 });
