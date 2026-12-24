@@ -386,14 +386,18 @@ export function createHouse(scene) {
       samples.add(pin);
       for (const m of Object.values(photo)) mesh(samples, geo.box(0.1, 0.1, 0.1), m).castShadow = true;
       next.root.add(samples);
-      return [next.root, () => {
+      return [next.root, async () => {
         next.root.remove(samples);
+        // 一间一间地显示，几何体分帧送进显存；期间与旧家具重叠，不会看到空屋
+        const rooms = [...next.root.children], cull = (g, on) => g.traverse((o) => { o.frustumCulled = on; });
+        for (const g of rooms) g.visible = false;
+        root.add(next.root);
+        for (const g of rooms) { g.visible = true; cull(g, false); await pause(); cull(g, true); }
         const swap = new Map(Object.entries(plain).map(([k, m]) => [m, photo[k]]));
         scene.traverse((o) => { if (swap.has(o.material)) o.material = swap.get(o.material); });
         for (const m of swap.keys()) { m.map.dispose(); m.dispose(); }
         root.remove(basic);
         basic.traverse((o) => o.geometry?.dispose());
-        root.add(next.root);
         Object.assign(pins, next.pin);
         updateFire.fire.position.set(5.46, FLOOR + 0.16, -6.2);
         for (const s of shades) { s.geometry = next.globe; s.position.y = next.globeY; }

@@ -270,5 +270,8 @@ export function createDoors(root, s) {
   const secret = group(root, SECRET_DOOR.x, FLOOR, SECRET_DOOR.z0);
   for (let i = 0; i < 8; i++) log(secret, s.logs, 'z', 0.008, 1.992, 0, i * PITCH, LOG_R - 0.004);
   box(secret, 0.03, 0.12, 0.03, mat(0x4a3a28), 0.19, 1.1, 1.8);
+  // 门缝里透出玻璃通道的蓝光，细看才发现
+  for (const z of [0.012, 1.988]) box(secret, 0.01, 2.44, 0.016, glow(0x144258, 0.7), 0.17, 1.24, z);
+  box(secret, 0.01, 0.016, 1.98, glow(0x144258, 0.7), 0.17, 2.46, 1);
   return { front, secret };
 }

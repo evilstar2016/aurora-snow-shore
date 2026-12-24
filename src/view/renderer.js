@@ -201,7 +201,7 @@ export async function createView(canvas, game, { heroLoad, creatureLoad, homeLoa
     if (view.scene === scene) warmer.shadows(roots, view.camera, view.scene, view.target);
     await warmer.textures(roots);
     await warmer.ready();
-    for (const [, swap] of parts) swap();
+    for (const [, swap] of parts) await swap();
   }
   async function addHome(models) {
     const pick = catalog(models);

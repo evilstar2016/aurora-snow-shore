@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { terrainHeight, coastZ, fishingSpot } from '../core/terrain.js';
 import { HOUSE } from '../core/layout.js';
 import { rng } from '../core/math.js';
-import { geo, mat, mesh, box, group, dotTexture, glow, canvasTexture } from './kit.js';
+import { geo, mat, mesh, group, dotTexture, glow, canvasTexture } from './kit.js';
 import { markShadows, merge } from './batch.js';
 import { createForest } from './plants.js';
 import { surfaces, slab } from './shell.js';

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { FLOOR, WALL_H, FURNITURE, ROOMS, ATTIC_Y } from '../core/layout.js';
 import { rng } from '../core/math.js';
-import { geo, mat, glow, mesh, box, group, canvasTexture } from './kit.js';
+import { geo, mat, mesh, box, group, canvasTexture } from './kit.js';
 import { merge } from './batch.js';
 import { slab } from './shell.js';
 
