@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { terrainHeight, coastZ, fishingSpot } from '../core/terrain.js';
-import { TREES, HOUSE } from '../core/layout.js';
+import { HOUSE } from '../core/layout.js';
 import { rng } from '../core/math.js';
-import { geo, mat, mesh, box, group, dotTexture, glow, canvasTexture } from './kit.js';
+import { geo, mat, mesh, group, dotTexture, glow, canvasTexture } from './kit.js';
+import { markShadows, merge } from './batch.js';
+import { createForest } from './plants.js';
+import { surfaces, slab } from './shell.js';
 
 const SNOW_COUNT = 1800;
 const PRINTS = 260;
@@ -41,12 +44,13 @@ const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n
 function sky(shared) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: shared,
-    vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    // 深度固定在最远处并最后绘制：被地面和房屋挡住的像素不用算极光
+    vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position,1.0)).xyww; }`,
     fragmentShader: `uniform vec3 moonDir; varying vec3 d; ${SKY}
       void main(){ gl_FragColor = vec4(skyColor(normalize(d), 1.0), 1.0); ${OUT} }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), material);
-  dome.renderOrder = -2;
+  dome.renderOrder = 1000;
   return dome;
 }
 
@@ -121,6 +125,7 @@ function terrain() {
   };
   const land = new THREE.Mesh(g, m);
   land.receiveShadow = true;
+  land.renderOrder = 900; // 雪面着色最贵，排在房屋和树之后画，被挡住的部分不用算
   return land;
 }
 
@@ -162,69 +167,6 @@ function sea(shared) {
   m.position.set(0, 0, 300);
   m.renderOrder = 2;
   return m;
-}
-
-/** 一棵松树：层层下垂的锯齿枝裙，枝面积雪，合成单个几何体以便实例化。 */
-function pineGeometry(seed) {
-  const r = rng(seed), pos = [], col = [], index = [];
-  const green = new THREE.Color(0x16342b), dark = new THREE.Color(0x0a1c18), snow = new THREE.Color(0xe4ecf7), bark = new THREE.Color(0x5a4436), c = new THREE.Color();
-  const push = (x, y, z, color) => { pos.push(x, y, z); col.push(color.r, color.g, color.b); return pos.length / 3 - 1; };
-  const N = 7;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * 6.283, b = ((i + 1) / N) * 6.283;
-    const q = [[a, 0.2, -0.4], [b, 0.2, -0.4], [b, 0.07, 3], [a, 0.07, 3]].map(([t, rad, y]) => push(Math.cos(t) * rad, y, Math.sin(t) * rad, bark));
-    index.push(q[0], q[2], q[1], q[0], q[3], q[2]);
-  }
-  const LAYERS = 9;
-  for (let l = 0; l < LAYERS; l++) {
-    const f = l / (LAYERS - 1), y = 0.95 + f * 3.25, rad = (1 - f) ** 0.8 * 1.5 + 0.2, arms = 9 + Math.round((1 - f) * 6), spin = r() * 6;
-    const top = push(0, y + 0.62, 0, c.copy(green).lerp(snow, 0.5));
-    const ring = [];
-    for (let i = 0; i < arms * 2; i++) {
-      const tip = i % 2 === 0, a = spin + (i / (arms * 2)) * 6.283 + (r() - 0.5) * 0.12, k = tip ? rad * (0.82 + r() * 0.32) : rad * 0.5;
-      const mid = push(Math.cos(a) * k * 0.55, y + 0.24 - (tip ? 0 : 0.1), Math.sin(a) * k * 0.55, c.copy(green).lerp(snow, tip ? 0.55 + r() * 0.4 : 0.1));
-      const end = push(Math.cos(a) * k, y - (tip ? 0.16 + r() * 0.2 : 0.05), Math.sin(a) * k, c.copy(green).lerp(tip ? snow : dark, tip ? 0.15 + r() * 0.35 : 0.5));
-      ring.push([mid, end]);
-    }
-    const under = push(0, y - 0.02, 0, dark);
-    ring.forEach(([m0, e0], i) => {
-      const [m1, e1] = ring[(i + 1) % ring.length];
-      index.push(top, m1, m0, m0, m1, e1, m0, e1, e0, under, e0, e1);
-    });
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
-
-function forest(shared) {
-  const g = group(null), r = rng(5), o = new THREE.Object3D(), tone = new THREE.Color();
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.time = shared.time;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float ph = instanceMatrix[3][0]*0.7 + instanceMatrix[3][2]*0.4;
-        float k = position.y*position.y*0.0035; transformed.x += sin(time*0.9+ph)*k + sin(time*2.3+ph+position.y)*k*0.35; transformed.z += cos(time*0.7+ph)*k*0.6; }`);
-  };
-  const VARIANTS = 3;
-  for (let v = 0; v < VARIANTS; v++) {
-    const list = TREES.filter((_, i) => i % VARIANTS === v);
-    const inst = new THREE.InstancedMesh(pineGeometry(31 + v), m, list.length);
-    list.forEach((t, i) => {
-      o.position.set(t.x, terrainHeight(t.x, t.z), t.z);
-      o.rotation.y = r() * 6.283;
-      o.scale.set(t.s, t.s * (0.95 + r() * 0.35), t.s);
-      o.updateMatrix();
-      inst.setMatrixAt(i, o.matrix);
-      inst.setColorAt(i, tone.setScalar(0.8 + r() * 0.35));
-    });
-    inst.castShadow = inst.receiveShadow = true;
-    g.add(inst);
-  }
-  return g;
 }
 
 /** 远山：环绕陆地三面的连续山脊，按坡度分出积雪与裸岩。 */
@@ -269,42 +211,103 @@ const printTexture = () => canvasTexture(64, 128, (x) => {
   x.filter = 'blur(3px)'; x.fillStyle = 'rgba(120,142,180,0.4)'; x.beginPath(); x.ellipse(35, 52, 9, 22, 0, 0, 7); x.fill();
 });
 
+/** 浮冰：不规则多边形，顶面积雪微鼓，侧面由青白到水下的深蓝。 */
+function createFloes(r) {
+  const COUNT = 34, o = new THREE.Object3D();
+  const shape = () => {
+    const n = 11 + Math.floor(r() * 4), pos = [], col = [], index = [], c = new THREE.Color();
+    const rim = Array.from({ length: n }, (_, i) => ({ a: ((i + (r() - 0.5) * 0.7) / n) * 6.283, d: 0.74 + r() * 0.34 }));
+    const push = (x, y, z, hex, k = 1) => { pos.push(x, y, z); c.setHex(hex).multiplyScalar(k); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
+    // 每圈：[半径比例, 高度, 颜色]；顶边重复一圈，让雪面和冰壁之间保持硬边
+    const rings = [[0.5, 0.3, 0xf4f9ff], [0.93, 0.24, 0xe6f0fb], [0.93, 0.24, 0xd6f1fb], [1, 0.12, 0xa9ddee], [0.97, -0.05, 0x5fb2cc], [0.8, -0.34, 0x1f5f7c]]
+      .map(([k, y, hex]) => rim.map(({ a, d }) => push(Math.cos(a) * d * k, y + (y > 0.2 ? (r() - 0.5) * 0.03 : 0), Math.sin(a) * d * k, hex, 0.94 + r() * 0.08)));
+    const top = push(0, 0.33, 0, 0xf7fbff);
+    for (let i = 0; i < n; i++) index.push(top, rings[0][(i + 1) % n], rings[0][i]);
+    for (const k of [0, 2, 3, 4]) for (let i = 0; i < n; i++) { const j = (i + 1) % n, [a, b] = [rings[k], rings[k + 1]]; index.push(a[i], a[j], b[i], b[i], a[j], b[j]); }
+    const g = new THREE.BufferGeometry().setIndex(index);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const list = Array.from({ length: COUNT }, () => { const x = -90 + r() * 180, w = 0.9 + r() * 2.4; return { x, z: coastZ(x) + 14 + r() * 80, w, d: w * (0.7 + r() * 0.5), h: 0.8 + r() * 0.7, yaw: r() * 6.283 }; });
+  const ice = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+  const meshes = [0, 1, 2].map((k) => { const m = new THREE.InstancedMesh(shape(), ice, Math.ceil((COUNT - k) / 3)); m.frustumCulled = false; return m; });
+  const update = (t) => {
+    list.forEach((f, i) => {
+      o.position.set(f.x, 0.02 + Math.sin(t * 0.9 + i) * 0.07, f.z);
+      o.rotation.set(Math.sin(t * 0.6 + i * 1.3) * 0.025, f.yaw, Math.sin(t * 0.7 + i * 2) * 0.035);
+      o.scale.set(f.w, f.h, f.d);
+      o.updateMatrix();
+      meshes[i % 3].setMatrixAt(Math.floor(i / 3), o.matrix);
+    });
+    for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  return { meshes, update };
+}
+
+/** 钓点木栈台：旧木板、入水的圆木桩、缆绳和一盏绿灯。 */
+function createPier(root) {
+  const fs = fishingSpot(), pier = group(root, fs.x, 0, fs.z), r = rng(61), { old, logs } = surfaces(), white = mat(0xe4edf8, { roughness: 1 }), rope = mat(0xb09468, { roughness: 1 });
+  const ground = (z) => terrainHeight(fs.x, fs.z + z);
+  for (let i = 0; i < 15; i++) {
+    const z = i * 0.285 - 1.13, b = slab(pier, old, 2.2 + r() * 0.12, 0.07, 0.25, (r() - 0.5) * 0.05, ground(z) + 0.13, z);
+    b.rotation.set(0, (r() - 0.5) * 0.03, (r() - 0.5) * 0.012);
+    if (r() < 0.55) { const s = mesh(pier, geo.sphere(0.12, 8, 5), white, (r() - 0.5) * 1.9, ground(z) + 0.165, z); s.scale.set(0.8 + r() * 1.6, 0.2, 0.9); }
+  }
+  for (const x of [-0.85, 0.85]) slab(pier, old, 0.12, 0.14, 4.2, x, (ground(-1) + ground(2.8)) / 2 + 0.03, 0.9, 'z').rotation.x = -Math.atan2(ground(2.8) - ground(-1), 3.8);
+  const tops = [];
+  for (const x of [-1.12, 1.12]) for (const z of [-1, 0.9, 2.8]) {
+    const y = ground(z) + 0.12, h = 0.62 + r() * 0.16;
+    mesh(pier, geo.cyl(0.075, 0.09, 2.2, 9), logs, x, y + h - 1.1, z);
+    mesh(pier, geo.sphere(0.085, 9, 5), white, x, y + h, z).scale.y = 0.55;
+    tops.push([x, y + h - 0.1, z]);
+  }
+  for (const k of [0, 1, 3, 4]) {
+    const [a, b] = [tops[k], tops[k + 1]], mid = a.map((v, i) => (v + b[i]) / 2 - (i === 1 ? 0.2 : 0));
+    mesh(pier, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a), new THREE.Vector3(...mid), new THREE.Vector3(...b)), 10, 0.018, 5), rope);
+  }
+  // 灯柱
+  const y = ground(-1);
+  mesh(pier, geo.cyl(0.05, 0.065, 2, 8), logs, 1.12, y + 1.05, -1.1);
+  slab(pier, old, 0.42, 0.05, 0.05, 0.94, y + 1.98, -1.1);
+  mesh(pier, geo.cyl(0.008, 0.008, 0.14, 5), mat(0x20242a), 0.8, y + 1.89, -1.1);
+  mesh(pier, geo.cone(0.1, 0.07, 8), mat(0x20242a), 0.8, y + 1.82, -1.1);
+  mesh(pier, geo.sphere(0.065), glow(0x8dff9a, 1), 0.8, y + 1.74, -1.1);
+  // 鱼桶和盘好的缆绳
+  mesh(pier, geo.cyl(0.15, 0.12, 0.26, 14, true), mat(0x8f9aa3, { roughness: 0.4, side: 2 }), -0.78, ground(1.6) + 0.3, 1.6);
+  mesh(pier, geo.cyl(0.135, 0.135, 0.01, 14), mat(0x1c4a5e, { roughness: 0.1 }), -0.78, ground(1.6) + 0.36, 1.6);
+  for (let i = 0; i < 3; i++) mesh(pier, geo.torus(0.15 - i * 0.02, 0.022), rope, 0.72, ground(2.3) + 0.19 + i * 0.035, 2.3).rotation.x = Math.PI / 2;
+  return pier;
+}
+
 export function createEnvironment(scene) {
   const root = group(scene);
   const shared = { time: { value: 0 }, festival: { value: 0 }, moonDir: { value: MOON_DIR } };
   const dome = sky(shared), starField = stars(), moon = moonDisc();
   const land = terrain(), ocean = sea(shared), far = mountains();
-  root.add(dome, starField, moon, land, ocean, forest(shared), far);
+  const forest = createForest(shared);
+  root.add(dome, starField, moon, land, ocean, forest.root, far);
 
-  // 浮冰
-  const r = rng(21);
-  const floes = [];
-  const iceMat = mat(0xcfe6f5, { roughness: 0.4, flatShading: true });
-  for (let i = 0; i < 34; i++) {
-    const x = -90 + r() * 180;
-    const f = mesh(root, new THREE.CylinderGeometry(0.8 + r() * 2.4, 0.6 + r() * 2, 0.5, 5 + (i % 3)), iceMat, x, 0.05, coastZ(x) + 14 + r() * 80);
-    f.rotation.y = r() * 6;
-    floes.push(f);
-  }
+  // 浮冰：三种形状，实例化，各自起伏
+  const r = rng(21), floes = createFloes(r);
+  root.add(...floes.meshes);
 
-  // 钓点木栈台
-  const fs = fishingSpot();
-  const wood = mat(0x7a5538);
-  const pier = group(root, fs.x, 0, fs.z);
-  for (let i = 0; i < 8; i++) box(pier, 2.2, 0.1, 0.5, wood, 0, terrainHeight(fs.x, fs.z + i * 0.55 - 1) + 0.12, i * 0.55 - 1);
-  mesh(pier, geo.cyl(0.07, 0.07, 1.8, 8), wood, 1, 1.2, -1);
-  mesh(pier, geo.sphere(0.07), glow(0x8dff9a, 0.8), 1, 2.1, -1);
+  const pier = createPier(root);
 
   // 海岸礁石
-  const rockMat = mat(0x45505f, { flatShading: true });
+  const fs = fishingSpot(), stones = [], rocks = group(root);
   for (let i = 0; i < 70; i++) {
     const x = -95 + r() * 190;
     if (Math.abs(x - fs.x) < 4 || (x > -28 && x < -18)) continue;
     const z = coastZ(x) + (r() - 0.35) * 3;
-    const s = 0.2 + r() * 0.8;
-    const rock = mesh(root, new THREE.DodecahedronGeometry(1, 0), rockMat, x, terrainHeight(x, z), z);
+    stones.push({ x, y: terrainHeight(x, z), z, s: 0.2 + r() * 0.8, turn: [r(), r(), r()] });
+  }
+  for (const { x, y, z, s, turn } of stones) {
+    const rock = mesh(rocks, new THREE.DodecahedronGeometry(1, 0), mat(0x45505f, { flatShading: true }), x, y, z);
     rock.scale.set(s, s * 0.6, s);
-    rock.rotation.set(r(), r(), r());
+    rock.rotation.set(...turn);
   }
 
   // 飘雪
@@ -328,8 +331,37 @@ export function createEnvironment(scene) {
   let printIndex = 0;
   const o = new THREE.Object3D();
 
+  markShadows(root);
+  merge(pier);
+  merge(rocks, ({ x }) => Math.floor(x / 50));
+
   return {
     root, land,
+    /** 返回 [新礁石, 换上去]：同一块石头换着角度和比例摆，朝上的面积雪。 */
+    dress(pick) {
+      const next = group(null), { geometry, material } = pick('rock'), snowy = material.clone(), blocks = new Map();
+      snowy.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCover;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          { mat3 im = mat3(instanceMatrix); vec3 q = vec3(dot(im[0],im[0]), dot(im[1],im[1]), dot(im[2],im[2]));
+            vCover = vec2(normalize(im * (objectNormal / q)).y, (instanceMatrix * vec4(position, 1.0)).y); }`);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCover;')
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.8, 0.92), smoothstep(0.42, 0.72, vCover.x) * smoothstep(0.1, 0.3, vCover.y));');
+      };
+      for (const q of stones) { const k = Math.floor(q.x / 50); if (!blocks.has(k)) blocks.set(k, []); blocks.get(k).push(q); }
+      for (const list of blocks.values()) {
+        const inst = new THREE.InstancedMesh(geometry, snowy, list.length);
+        list.forEach(({ x, y, z, s, turn: [a, b, c] }, i) => {
+          o.position.set(x, y - s * 0.32, z);
+          o.rotation.set((a - 0.5) * 0.5, b * 6.283, (c - 0.5) * 0.5);
+          o.scale.set(s * (0.9 + a * 0.5), s * (0.75 + c * 0.6), s * (0.9 + b * 0.4));
+          o.updateMatrix();
+          inst.setMatrixAt(i, o.matrix);
+        });
+        inst.castShadow = inst.receiveShadow = true;
+        next.add(inst);
+      }
+      return [next, () => { root.remove(rocks); rocks.traverse((m) => m.geometry?.dispose()); root.add(next); }];
+    },
     /** 极光祭强度 0–1。 */
     setFestival(k) { shared.festival.value = k; },
     addPrint({ x, z, yaw, foot }) {
@@ -351,7 +383,9 @@ export function createEnvironment(scene) {
       moon.lookAt(camera.position);
       dome.visible = starField.visible = moon.visible = !underwater;
       far.visible = !underwater;
-      floes.forEach((f, i) => { f.position.y = 0.05 + Math.sin(t * 0.9 + i) * 0.1; f.rotation.z = Math.sin(t * 0.7 + i * 2) * 0.04; });
+      forest.root.visible = !underwater;
+      if (!underwater) forest.update(camera);
+      floes.update(t);
       snow.visible = !underwater && camera.position.y > 0;
       if (!snow.visible) return;
       const cx = camera.position.x, cz = camera.position.z, base = Math.max(0, camera.position.y - 7);

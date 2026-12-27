@@ -61,7 +61,9 @@ npm run preview   # 预览产物 http://localhost:4180
 
 ```bash
 npm test                      # 逻辑测试（Node，无需浏览器）
-npm run build && npm run test:e2e   # 真实浏览器验收，需要本机装有 Chrome
+npm run build && npm run test:e2e   # 真实浏览器验收（操作、载入失败、离线缓存），需要本机装有 Chrome
+npm run test:perf                   # 性能门槛：冷启动、点击响应、各场景每帧耗时、有无临时编译着色器
+node tests/e2e/compare.mjs <旧dist> <新dist>   # 两个构建的画面与每帧耗时对比，改渲染代码前后各构建一次
 node tests/e2e/smoke.mjs <url>      # 对已部署地址做冒烟检查
 node tests/e2e/perf.mjs             # 各场景帧率与绘制开销
 ```
@@ -84,6 +86,10 @@ src/view/    Three.js 渲染：环境、木屋、玻璃套间、角色、动物�
   creatures.js     动物模型：海洋生物实例化与着色器游动、橘猫骨骼姿势
   gaits.js         走 / 跑 / 游的步态曲线
   environment.js / effects.js  天空、雪地、海、松林、远山 / 碎片、雪球、粒子
+  warm.js          预热：进入之前并行编译全部着色器、分批上传贴图
+  post.js          后处理：场景缓冲 → 泛光 → 色调映射，各画质档共用
+  lighting.js      改写 three.js 的光照片段，点光照不到的像素不计算
+src/sw.js    离线缓存，构建时填入文件清单
 public/models/hero.glb  主角模型（约 3 MB，10 万面）
 public/models/sea.glb   海洋生物模型（9 种，约 0.9 MB）
 public/models/cat.glb   橘猫模型（绑骨，约 0.3 MB）
@@ -93,11 +99,15 @@ src/ui/      HUD、面板、小地图
 
 动态点光源固定 7 盏（按距离分配），飘雪、脚印、水花、粒子、动物数量都有固定上限。帧率持续低于 40 时会自动关闭泛光，再降低分辨率。
 
+新增材质或动态物体时，要让它在预热阶段就出现在场景里（隐藏也可以），否则第一次显示会卡一下。`npm run test:e2e` 的“全程没有临时编译着色器”会查出遗漏。
+
+正式构建会启用离线缓存：模型和脚本的地址带内容哈希，内容不变就不重新下载；页面本身先走网络，所以发布新版后刷新就能看到。要停用时，只删注册代码不够：还要把 `sw.js` 换成一行 `self.registration.unregister()` 发布一次，老访客的浏览器才会卸掉它。
+
 ## 素材与许可
 
-- 除主角和动物模型外，场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
+- 除 `public/models` 里的模型和贴图外，场景、纹理、电视短片、音效均为本项目原创的程序化内容，没有使用外部图片或音频文件。
 - **主角模型 `public/models/hero.glb` 不在 MIT 许可范围内。** 它由 Tripo Studio 生成，步态曲线也取自 Tripo 的动作。形象是《鬼灭之刃》的祢豆子，版权归原权利人所有，仅供个人体验；公开发布或分发前，请换成你有权使用的角色。
-- **动物模型 `public/models/sea.glb`、`cat.glb` 不在 MIT 许可范围内。** 它们改自 Sketchfab 上的公开模型，许可为 CC BY 4.0，公开发布或分发时必须保留署名，作者与链接见 [`public/models/CREDITS.md`](public/models/CREDITS.md)。
+- **其余模型 `public/models/sea.glb`、`cat.glb`、`home.glb`、`props.glb` 不在 MIT 许可范围内。** 它们改自 Sketchfab 上的公开模型（CC BY 4.0，公开发布或分发时必须保留署名）和 Poly Haven 的素材（CC0），作者与链接见 [`public/models/CREDITS.md`](public/models/CREDITS.md)。
 - 第三方库：[three.js](https://github.com/mrdoob/three.js) 0.187.0（MIT）。构建与测试工具：[Vite](https://github.com/vitejs/vite)（MIT）、[playwright-core](https://github.com/microsoft/playwright)（Apache-2.0）。
 - 其余内容以 MIT 许可发布，见 `LICENSE`。
 

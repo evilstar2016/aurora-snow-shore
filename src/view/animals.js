@@ -1,50 +1,17 @@
 import * as THREE from 'three';
-import { CORAL_CENTERS } from '../core/ocean.js';
-import { terrainHeight, coastZ } from '../core/terrain.js';
 import { rng } from '../core/math.js';
-import { geo, mat, mesh, group, dotTexture } from './kit.js';
+import { group, dotTexture } from './kit.js';
 import { createSwarm } from './creatures.js';
+import { createReef } from './reef.js';
 
-function reef(scene) {
-  const r = rng(41);
-  const colors = [0xff6f7d, 0xffb347, 0xc77dff, 0x4fd8c0, 0xff9ad5];
-  const g = group(scene);
-  const place = (x, z) => {
-    if (z < coastZ(x) + 6 || (x > -40 && x < -6 && z > 40 && z < 82)) return;
-    const y = terrainHeight(x, z);
-    const type = Math.floor(r() * 3), color = colors[Math.floor(r() * colors.length)];
-    const m = mat(color, { emissive: color, emissiveIntensity: 0.25 });
-    const c = group(g, x, y, z);
-    c.scale.setScalar(0.6 + r() * 1.2);
-    if (type === 0) for (let i = 0; i < 5; i++) { const b = mesh(c, geo.capsule(0.09, 0.7), m, (r() - 0.5) * 0.6, 0.4, (r() - 0.5) * 0.6); b.rotation.set((r() - 0.5) * 0.9, 0, (r() - 0.5) * 0.9); }
-    else if (type === 1) mesh(c, geo.sphere(0.45, 10, 8), m, 0, 0.2, 0).scale.y = 0.7;
-    else for (let i = 0; i < 4; i++) mesh(c, geo.cyl(0.14, 0.06, 0.5 + i * 0.18, 8, true), m, (i - 1.5) * 0.22, 0.3 + i * 0.08, r() * 0.3);
-  };
-  for (const [cx, cz] of CORAL_CENTERS) for (let i = 0; i < 26; i++) place(cx + (r() - 0.5) * 12, cz + (r() - 0.5) * 12);
-  for (let i = 0; i < 120; i++) place(-80 + r() * 160, 40 + r() * 100);
-  // 海草
-  const weed = new THREE.InstancedMesh(geo.cone(0.09, 1.6, 4), mat(0x2f7a4f), 300);
-  const o = new THREE.Object3D();
-  for (let i = 0; i < 300; i++) {
-    const x = -85 + r() * 170, z = coastZ(x) + 6 + r() * 100;
-    const hide = x > -40 && x < -6 && z > 40 && z < 82;
-    o.position.set(x, hide ? -80 : terrainHeight(x, z) + 0.6, z);
-    o.rotation.set((r() - 0.5) * 0.4, 0, (r() - 0.5) * 0.4);
-    o.scale.setScalar(0.5 + r());
-    o.updateMatrix();
-    weed.setMatrixAt(i, o.matrix);
-  }
-  g.add(weed);
-  return g;
-}
-
-export function createOceanView(scene, ocean, sea) {
-  const root = group(scene);
-  const reefGroup = reef(root);
+export function createOceanView(scene, ocean) {
+  const root = group(scene), water = { time: { value: 0 } };
+  const reef = createReef(root, water);
   const counts = {};
   for (const c of ocean.creatures) counts[c.kind] = (counts[c.kind] ?? 0) + 1;
-  const swarms = Object.fromEntries(Object.entries(counts).map(([kind, n]) => [kind, createSwarm(root, sea, kind, n)]));
-  const whale = createSwarm(root, sea, 'whale', 1);
+  counts.whale = 1;
+  // 动物模型载入之前是空的，海里只有礁石和海草
+  let swarms = {};
 
   // 喷水
   const N = 260;
@@ -67,7 +34,10 @@ export function createOceanView(scene, ocean, sea) {
   scene.add(dust);
 
   return {
-    root,
+    root, dress: reef.dress,
+    kinds: Object.keys(counts),
+    createSwarm: (parent, sea, kind) => [kind, createSwarm(parent, sea, kind, counts[kind])],
+    populate(entries) { swarms = Object.fromEntries(entries); },
     burst(x, y, z, strength = 1) {
       splash.visible = true;
       life = 2.6;
@@ -79,7 +49,8 @@ export function createOceanView(scene, ocean, sea) {
     },
     update(t, dt, camera) {
       const underwaterView = camera.position.y < 1.5;
-      reefGroup.visible = underwaterView;
+      water.time.value = t;
+      reef.root.visible = underwaterView;
       for (const w of Object.values(swarms)) w.begin();
       for (const c of ocean.creatures) {
         const far = Math.hypot(c.x - camera.position.x, c.z - camera.position.z);
@@ -91,11 +62,9 @@ export function createOceanView(scene, ocean, sea) {
           yaw: c.yaw + (crab ? Math.PI / 2 : 0), lift: crab ? 0.467 - 0.2 / (c.size * 1.1) : 0,
         });
       }
-      for (const w of Object.values(swarms)) w.end();
       const w = ocean.whale;
-      whale.begin();
-      if (Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 130) whale.add(w, dt, { pitch: w.pitch, yaw: w.yaw });
-      whale.end();
+      if (Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 130) swarms.whale?.add(w, dt, { pitch: w.pitch, yaw: w.yaw });
+      for (const s of Object.values(swarms)) s.end();
 
       if (life > 0) {
         life -= dt;

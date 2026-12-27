@@ -16,6 +16,7 @@ await page.click('#enter');
 await page.evaluate(() => {
   const a = window.__aurora;
   a.setPaused(true);
+  window.__warm = new Set(a.view.renderer.info.programs);
   a.game.cooldown.fish = a.game.cooldown.whale = 1e9;
   a.game.ocean.creatures = a.game.ocean.creatures.filter((c) => c.kind !== 'shark');
 });
@@ -264,7 +265,8 @@ await scenario('细节特写：镜子映出角色、手指与渐变指甲', asyn
     v.camera.fov = 18; v.camera.updateProjectionMatrix();
     v.camera.position.set(hand.x + 0.35, hand.y + 0.85, hand.z + 1.1);
     v.camera.lookAt(hand.x + 0.18, hand.y + 0.72, hand.z);
-    v.renderer.render(v.scene, v.camera);
+    v.renderer.render(v.scene, v.camera); // 绕过后处理直接画，会另外编译一批程序，不计入
+    for (const p of v.renderer.info.programs) window.__warm.add(p);
   });
   await page.screenshot({ path: `${out}/43-hand.png` });
 });
@@ -568,6 +570,11 @@ await scenario('饥饿满格：倒计时 10 秒内不能动，结束扣一次血
   assert.deepEqual([s.lives, s.hunger, s.freeze], [9, 0, 0]);
   await hold('KeyW', 0.5);
   assert.notEqual((await state()).z, z);
+});
+
+await scenario('以上操作全程没有临时编译着色器', async () => {
+  const late = await ev(() => window.__aurora.view.renderer.info.programs.filter((p) => !window.__warm.has(p)).map((p) => `${p.type} ${p.name}`));
+  assert.deepEqual(late, [], '这些程序没有预热到，首次出现时会卡一下');
 });
 
 await scenario('刷新页面恢复默认装扮与生命', async () => {

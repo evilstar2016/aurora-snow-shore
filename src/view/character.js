@@ -7,7 +7,7 @@ import { SEATS } from '../core/layout.js';
 import { STRIDE } from '../core/game.js';
 import { TINTS } from '../core/data.js';
 import { geo, mat, mesh, group } from './kit.js';
-import { makeServing } from './food.js';
+import { makeServing, menu } from './food.js';
 import { GAITS } from './gaits.js';
 import { clamp, damp, wrapAngle } from '../core/math.js';
 
@@ -16,7 +16,7 @@ const S = HERO_SCALE, RAD = Math.PI / 180, SIDES = ['L', 'R'];
 
 export async function loadHero(onProgress) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  return loader.loadAsync('models/hero.glb', (e) => onProgress?.(e.total ? e.loaded / e.total : 0));
+  return loader.loadAsync(__MODELS__['hero.glb'], (e) => onProgress?.(e.total ? e.loaded / e.total : 0));
 }
 
 const sample = (table, phase) => {
@@ -407,7 +407,7 @@ export function createCharacter(scene, gltf) {
     const lids = blinkAt < 0 ? Math.sin(clamp(-blinkAt / 0.17, 0, 1) * Math.PI) : 0;
     shared.uBlink.value = kind === 'lie' && pose.t > 2 ? damp(shared.uBlink.value, 1, 3, dt) : game.panel?.type === 'makeup' ? 0 : lids;
 
-    const itemKey = game.carry ? `${game.carry.kind}:${game.carry.id}` : '';
+    const itemKey = game.carry ? `${menu.version}:${game.carry.kind}:${game.carry.id}` : '';
     if (itemKey !== heldKey) {
       heldKey = itemKey;
       held.clear();

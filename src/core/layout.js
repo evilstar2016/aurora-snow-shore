@@ -77,7 +77,7 @@ export const FURNITURE = [
   f('nightstand', -4.9, -25.4, 0.7, 0.7, 0.6),
   f('dresser', -1.6, -20.5, 0.7, 1.6, 1),
   // 卫生间
-  f('bathtub', 4.4, -24.4, 2.6, 1.6, 0.7),
+  f('bathtub', 4.4, -24.4, 2.2, 1.1, 0.7),
   f('toilet', 0, -25.2, 0.8, 0.9, 0.55),
   f('sink', -0.5, -21.5, 0.7, 1.2, 0.9),
   f('vanity', 5.5, -19.4, 0.7, 1.4, 0.9),
@@ -99,8 +99,8 @@ export const SEATS = {
   reading: { x: -9.4, y: FLOOR, z: -12.8, yaw: -Math.PI / 4, type: 'sit', exit: { x: -10.6, z: -11.8 } },
   bedBig: { x: -15.4, y: FLOOR + 0.1, z: -10.5, yaw: Math.PI / 2, type: 'lie', exit: { x: -13, z: -10.5 } },
   bedSmall: { x: -6.4, y: FLOOR + 0.05, z: -23.6, yaw: 0, type: 'lie', exit: { x: -4.6, z: -22.6 } },
-  bathtub: { x: 4.4, y: FLOOR, z: -24.4, yaw: -Math.PI / 2, type: 'bath', exit: { x: 3.4, z: -22.6 } },
-  toilet: { x: 0, y: FLOOR + 0.05, z: -25, yaw: 0, type: 'sit', exit: { x: 0, z: -23.6 } },
+  bathtub: { x: 4.7, y: FLOOR, z: -24.4, yaw: -Math.PI / 2, type: 'bath', exit: { x: 3.4, z: -22.6 } },
+  toilet: { x: 0, y: FLOOR - 0.04, z: -25.3, yaw: 0, type: 'sit', exit: { x: 0, z: -23.6 } },
 };
 
 export const TABLES = {
@@ -178,7 +178,7 @@ export const SUITE_FURNITURE = [
   f('glassShelf', -33.5, 70.2, 0.5, 2, 2),
   f('roundTable', -22, 74.5, 1.1, 1.1, 0.7),
   f('stool', -22, 73.3, 0.5, 0.5, 0.45, { solid: false }),
-  f('glassTub', -12.2, 75.6, 2.2, 3, 0.7),
+  f('glassTub', -12.2, 75.6, 1.3, 2.6, 0.7),
 ].map((o) => ({ ...o, y: SUITE.y }));
 
 Object.assign(SEATS, {
@@ -187,7 +187,7 @@ Object.assign(SEATS, {
   glassChairB: { x: -14.5, y: SUITE.y, z: 61.7, yaw: Math.PI, type: 'sit', exit: { x: -16.4, z: 62.4 }, table: 'glass' },
   glassBed: { x: -31.6, y: SUITE.y + 0.1, z: 74, yaw: Math.PI / 2, type: 'lie', exit: { x: -29, z: 74 } },
   stool: { x: -22, y: SUITE.y, z: 73.3, yaw: 0, type: 'sit', exit: { x: -23.4, z: 72.4 } },
-  glassTub: { x: -12.2, y: SUITE.y, z: 75.6, yaw: Math.PI, type: 'bath', exit: { x: -14.6, z: 75 } },
+  glassTub: { x: -12.2, y: SUITE.y, z: 75.95, yaw: Math.PI, type: 'bath', exit: { x: -14.6, z: 75 } },
 });
 
 // ---------- 潜艇舱 ----------

@@ -2,7 +2,7 @@
 import { mixLevels } from './mix.js';
 
 export function createAudio() {
-  let ctx = null, master, ambient, ambientFilter, noise;
+  let ctx = null, started = false, master, ambient, ambientFilter, noise;
   const loops = {};
   const state = { volume: 0.7, muted: false, levels: null };
   const timers = { fire: 0, whale: 4, heart: 0, tv: 0, purr: 0 };
@@ -22,8 +22,9 @@ export function createAudio() {
     return { g, f };
   }
 
-  function start() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  /** 打开声音设备要几十到几百毫秒，所以在进入之前做好；这时还不出声，也不触发自动播放限制。 */
+  function prepare() {
+    if (ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
@@ -36,6 +37,15 @@ export function createAudio() {
     noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  /** 要在用户操作里调用，浏览器才允许出声。 */
+  function start() {
+    prepare();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    if (started) return;
+    started = true;
     loops.wind = noiseLoop('bandpass', 420, 0.8, ambient);
     loops.waves = noiseLoop('lowpass', 750, 0.4, ambient);
     loops.under = noiseLoop('lowpass', 180, 1, master);
@@ -117,15 +127,16 @@ export function createAudio() {
 
   return {
     state,
+    prepare,
     start,
     setVolume(v) { state.volume = v; applyVolume(); },
     toggleMute() { state.muted = !state.muted; applyVolume(); return state.muted; },
-    play(e) { if (ctx && ctx.state === 'running') SOUNDS[e.type]?.(e); },
-    get running() { return ctx?.state === 'running'; },
+    play(e) { if (this.running) SOUNDS[e.type]?.(e); },
+    get running() { return started && ctx.state === 'running'; },
     update(dt, game) {
       const levels = mixLevels(game);
       state.levels = levels;
-      if (!ctx || ctx.state !== 'running') return;
+      if (!this.running) return;
       const now = ctx.currentTime, t = game.time;
       const set = (node, v) => node.gain.setTargetAtTime(v, now, 0.2);
       set(loops.wind.g, levels.wind * (0.16 + 0.08 * Math.sin(t * 0.37)));

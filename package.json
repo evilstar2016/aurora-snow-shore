@@ -11,7 +11,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/unit/*.test.js",
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs && node tests/e2e/load.mjs && node tests/e2e/offline.mjs",
+    "test:perf": "node tests/e2e/gate.mjs"
   },
   "dependencies": { "three": "0.187.0" },
   "devDependencies": { "playwright-core": "1.65.2", "vite": "8.4.2" }
